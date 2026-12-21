@@ -105,11 +105,12 @@ $('restart').addEventListener('click', e => startRound(e.detail > 0));
 
 /* ---------- settings ---------- */
 function showSettings() {
-  $('sCtl').value = save.ctl; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute;
+  $('sCtl').value = save.ctl; $('sStick').value = save.stick; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute;
+  $('hStick').textContent = save.stick === 'turn' ? 'Push up to walk, left or right to turn' : 'Slide any way to move';
   $('sAssistN').textContent = save.assist ? save.assist + '%' : 'Off'; $('sLookN').textContent = save.look + '%';
 }
-for (const id of ['sCtl', 'sAssist', 'sLook', 'sAuto', 'sLefty', 'sMute']) $(id).addEventListener('input', () => {
-  save.ctl = $('sCtl').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked;
+for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sAuto', 'sLefty', 'sMute']) $(id).addEventListener('input', () => {
+  save.ctl = $('sCtl').value; save.stick = $('sStick').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked;
   if (out) out.gain.value = save.mute ? 0 : 0.5;
   writeSave(); applyCtl(); resize(); showSettings(); $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
 });

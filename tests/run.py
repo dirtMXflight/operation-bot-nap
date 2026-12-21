@@ -123,9 +123,12 @@ def t_keys(b):
     p.keyboard.press("Enter")
     check("Enter plays again", p.evaluate("state") == "play")
     p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
-    y = p.evaluate("() => me.yaw"); p.keyboard.down("ArrowLeft"); p.evaluate("() => run(.05)"); p.keyboard.up("ArrowLeft"); tap = p.evaluate("() => me.yaw") - y
+    y = p.evaluate("() => me.yaw"); p.keyboard.down("ArrowLeft"); p.evaluate("() => run(.05)"); p.keyboard.up("ArrowLeft"); p.evaluate("() => run(.4)"); tap = p.evaluate("() => me.yaw") - y
     y = p.evaluate("() => me.yaw"); p.keyboard.down("ArrowLeft"); p.evaluate("() => run(1)"); p.keyboard.up("ArrowLeft"); hold = p.evaluate("() => me.yaw") - y
-    check("a tap turns a little, a hold turns fast", 1 < tap * 57.3 < 5 and hold * 57.3 > 110, f"{tap * 57.3:.1f} and {hold * 57.3:.0f} degrees")
+    check("a tap turns a little, a hold turns fast", 0.8 < tap * 57.3 < 3 and 75 < hold * 57.3 < 115, f"{tap * 57.3:.1f} and {hold * 57.3:.0f} degrees")
+    jerk = p.evaluate("""() => [30, 60].map(f => { fresh(); park([[17.5, 8.5], [10.5, 6.5]]); me.yaw = 1.2; let v = 0, y = me.yaw, worst = 0; keys.add('ArrowRight'); inp.src = 'keys';
+        run(1.2, f, i => { if (i === Math.round(f * .75)) keys.clear(); const n = wrapPi(me.yaw - y) * f / RAD; y = me.yaw; if (i) worst = Math.max(worst, Math.abs(n - v) * f / 60); v = n; }); keys.clear(); return +worst.toFixed(1); })""")
+    check("arrow turning never lurches, even crossing a bot", max(jerk) < 32, f"biggest speed change per 1/60 s: {jerk} degrees/s")
     pit = p.evaluate("() => { me.pitch = 0; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' })); const z = me.z; run(.5); const r = [me.pitch > .1, Math.abs(me.z - z) < .05]; releaseAll(); return r; }")
     check("holding F, the arrows move the aim and feet stay put", pit == [True, True], pit)
     p.keyboard.down("KeyW"); p.evaluate("() => dispatchEvent(new Event('blur'))")
@@ -146,6 +149,11 @@ def t_touch(b):
         x, y = pts.pop(i); cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": [{"x": x, "y": y, "id": i}]})
     z = p.evaluate("me.z"); down(1, 150, 260); move(1, 150, 200); p.evaluate("() => run(.4)")
     check("left thumb walks", z - p.evaluate("me.z") > 0.8)
+    drift = p.evaluate("me.yaw"); move(1, 158, 200); p.evaluate("() => run(.3)")
+    check("a slightly crooked thumb still walks straight", abs(p.evaluate("me.yaw") - drift) < 0.01)
+    move(1, 204, 260); p.evaluate("() => { me.x = 10.5; me.z = 12; run(1); }"); spun = (drift - p.evaluate("me.yaw")) * 57.3
+    check("left thumb turns on the spot, no swiping", 110 < spun < 170 and p.evaluate("Math.hypot(me.vx, me.vz)") < 0.05, f"{spun:.0f} degrees in 1 s")
+    up(1); down(1, 150, 260); move(1, 150, 200); p.evaluate("() => { run(.3); me.yaw = 0; }")                # thumb down fresh, walking straight
     y = p.evaluate("me.yaw"); down(2, 520, 180); move(2, 580, 180); p.evaluate("() => run(.05)")
     check("right thumb looks while the left one walks", p.evaluate("me.yaw") < y - 0.1 and p.evaluate("T.mz") > 0.8)
     box = p.evaluate("() => { const r = $('bFire').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
@@ -156,23 +164,32 @@ def t_touch(b):
     check("sliding on Zap turns the view too", p.evaluate("me.yaw") > y + 0.05)
     up(3); up(1); check("letting go stops everything", p.evaluate("() => { readInput(.016); return !inp.fire && inp.mx === 0 && inp.mz === 0; }"))
     slow, fast = p.evaluate("""() => [400, 80].map(ms => { inp.lookX = 0; const l = { x: 0, y: 0, t: 0 }; for (let i = 1; i <= 8; i++) lookDrag(l, { clientX: i * 25, clientY: 0, timeStamp: ms * i / 8 }); const v = inp.lookX / RAD; inp.lookX = inp.lookY = 0; return Math.round(v); })""")
-    check("a quick flick turns much further than a slow drag", 40 < slow < 90 and fast > 110, f"{slow} and {fast} degrees over 200 px")
+    check("a quick flick turns much further than a slow drag", 55 < slow < 110 and fast > 150, f"{slow} and {fast} degrees over 200 px")
     p.tap("#bAim"); a = p.evaluate("() => { readInput(.016); return inp.aim; }"); p.tap("#bAim"); a2 = p.evaluate("() => { readInput(.016); return inp.aim; }")
     check("Aim switches on with a tap and off with another", a and not a2)
     p.tap("#bSneak"); check("Sneak works", p.evaluate("inp.sneak"))
     p.tap("#bPause"); check("Pause works", p.evaluate("state") == "pause")
     check("no errors", not p.errors, p.errors or "")
     # the same round, played by drags instead of keys
-    r = p.evaluate("""() => { fresh(); let n = 0; inp.src = 'touch'; inp.used.touch = true;
+    r = p.evaluate("""() => { fresh(); let n = 0; inp.src = 'touch'; inp.used.touch = true; save.stick = 'slide'; T.stick = 9;
       while (state === 'play' && roundT < 120) { if (n++ % 6 === 0) {
           const awake = bots.filter(b => b.mood !== 'asleep').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
           const t = awake.find(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)), g = t || awake[0]; let gx = g.x, gz = g.z;
           if (!t) { const q = findPath(me.x, me.z, g.x, g.z); [gx, gz] = q[Math.min(1, q.length - 1)] || [gx, gz]; }
           const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD + (Math.random() - .5) * 12;       // a thumb is never exact
-          const px = clamp(-e / .23, -60, 60) * .7; lookDrag({ x: 0, y: 0, t: 0 }, { clientX: px, clientY: 0, timeStamp: 100 });
+          const px = clamp(-e / .32, -60, 60) * .7; lookDrag({ x: 0, y: 0, t: 0 }, { clientX: px, clientY: 0, timeStamp: 100 });
           T.mz = t ? 0 : Math.abs(e) < 50 ? 1 : 0; T.mx = t ? (Math.floor(roundT) % 2 ? .8 : -.8) : 0; T.fire = t && Math.abs(e) < 14 && me.heat < .85 ? { id: 9 } : null; }
-        step(1 / 60); fx.length = 0; } touchReset(); return [state, +roundT.toFixed(1), me.energy, stats.hits + '/' + stats.pulses]; }""")
+        step(1 / 60); fx.length = 0; } touchReset(); save.stick = 'turn'; return [state, +roundT.toFixed(1), me.energy, stats.hits + '/' + stats.pulses]; }""")
     check("a shaky-thumbed player can win a round", r[0] == "won", r)
+    r = p.evaluate("""() => { fresh(); let n = 0; T.stick = 9;
+      while (state === 'play' && roundT < 120) { if (n++ % 9 === 0) {
+          const awake = bots.filter(b => b.mood !== 'asleep').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+          const t = awake.find(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)), g = t || awake[0]; let gx = g.x, gz = g.z;
+          if (!t) { const q = findPath(me.x, me.z, g.x, g.z); [gx, gz] = q[Math.min(1, q.length - 1)] || [gx, gz]; }
+          const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD;
+          T.mx = clamp(-e / 45, -1, 1) + (Math.random() - .5) * .3; T.mz = t || Math.abs(e) > 50 ? 0 : .9; T.fire = t && Math.abs(e) < 16 && me.heat < .85 ? { id: 8 } : null; }
+        step(1 / 60); fx.length = 0; } touchReset(); return [state, +roundT.toFixed(1), me.energy, stats.hits + '/' + stats.pulses]; }""")
+    check("a round can be won with just the left thumb and Zap", r[0] == "won", r)
     check("a keyboard on a touch device clears the thumb buttons", p.evaluate("() => { fresh(); setTouchUi(true); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); const r = !touchOn; releaseAll(); return r; }"))
 
 

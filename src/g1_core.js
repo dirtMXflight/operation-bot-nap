@@ -4,7 +4,7 @@
    Units are meters and radians. +x is right on the map, +z is down.
    A heading (yaw) of 0 looks up the map, toward -z; turning left is +.
    ====================================================================== */
-const GAME_VERSION = 'v0.1';
+const GAME_VERSION = 'v0.2';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -15,12 +15,13 @@ const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
 /* ---------- settings kept on this device ---------- */
 const SAVE_KEY = 'operationbotnap.v0';
-const DEFAULTS = { ctl: 'auto', assist: 100, look: 100, autoFire: false, lefty: false, mute: false, best: {} };
+const DEFAULTS = { ctl: 'auto', assist: 100, look: 100, stick: 'turn', autoFire: false, lefty: false, mute: false, best: {} };
 let save = Object.assign({}, DEFAULTS);
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
   if (s && typeof s === 'object') {
     if (['auto', 'touch', 'laptop'].includes(s.ctl)) save.ctl = s.ctl;
+    if (['turn', 'slide'].includes(s.stick)) save.stick = s.stick;
     if (s.assist >= 0 && s.assist <= 150) save.assist = +s.assist;
     if (s.look >= 40 && s.look <= 250) save.look = +s.look;
     for (const k of ['autoFire', 'lefty', 'mute']) save[k] = s[k] === true;
