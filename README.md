@@ -2,7 +2,7 @@
 
 A first-person spy laser-tag adventure for the dirtMXflight Arcade. Runaway bots are up past bedtime, and a junior agent with a laser gadget zaps them back to sleep. Plays with thumbs on a phone or tablet, and with a mouse, a trackpad or just the keyboard on a laptop.
 
-**Status: feel test (v0.1).** One room, three bots, one gadget. This version only answers one question: is zapping bots fun on a phone, a tablet and a laptop?
+**Status: feel test (v0.2).** One room, three bots, one gadget. This version only answers one question: is zapping bots fun on a phone, a tablet and a laptop?
 
 ## Build and test
 
@@ -21,6 +21,6 @@ A first-person spy laser-tag adventure for the dirtMXflight Arcade. Runaway bots
 | `src/g4_scene.js` | The room, the bots and effects in three.js |
 | `src/g5_game.js` | Sounds, display, menus and the main loop |
 
-Numbers worth tuning after a playtest: `ASSIST` (auto-aim), `PULSE_GAP`, `PULSE_HEAT` and `COOL` (laser) in `g3_play.js`, and `lookDrag` (thumb look speed) in `g2_input.js`.
+Numbers worth tuning after a playtest: `ASSIST` (auto-aim), `PULSE_GAP`, `PULSE_HEAT` and `COOL` (laser) in `g3_play.js`, and `readInput` (arrow and stick turning) and `lookDrag` (thumb look speed) in `g2_input.js`.
 
 Three.js r128 is included under the MIT license.

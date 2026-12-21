@@ -33,13 +33,13 @@ function resetRound() {
    pull   how strongly the view follows a bot (turning, then up and down)
    drag   how much slower the view turns while a bot is in the circle */
 const ASSIST = {
-  touch: { cone: 12, yaw: 2.2, pitch: 2.2, drag: 0.6 },
-  keys: { cone: 14, yaw: 2.4, pitch: 7, drag: 1 },
+  touch: { cone: 12, yaw: 2.2, pitch: 4, drag: 0.8 },
+  keys: { cone: 14, yaw: 2.0, pitch: 5, drag: 1 },
   mouse: { cone: 4, yaw: 0, pitch: 0, drag: 1 },
   aim: { cone: 3, yaw: 0, pitch: 0, drag: 0.75 }
 };
 const AIM_RANGE = 25;
-const aim = { target: null, spot: null, keep: 0 };
+const aim = { target: null, spot: null, keep: 0, grip: 0 };           // grip: the pull fades in, so the view never lurches
 const assistNow = () => ASSIST[inp.aim ? 'aim' : inp.src];
 const coneNow = () => assistNow().cone * Math.min(1.25, save.assist / 100) * RAD;
 const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -68,6 +68,7 @@ function pickTarget(dt) {
     if (sc < score) { score = sc; best = b; spot = s; }
   }
   if (best) aim.keep = 0.25;
+  if (best !== aim.target) aim.grip = 0;
   aim.target = best; aim.spot = spot;
 }
 function turnView(dt) {
@@ -80,9 +81,12 @@ function turnView(dt) {
     const s = aim.spot, dx = s[0] - me.x, dz = s[2] - me.z;
     const ey = wrapPi(Math.atan2(-dx, -dz) - me.yaw), ep = Math.atan2(s[1] - me.eye, Math.hypot(dx, dz)) - me.pitch;
     // never fight a player who is turning away (looking right is a negative turn)
-    if (A.yaw && busy && !(Math.abs(lx) > 1e-4 && Math.sign(-lx) !== Math.sign(ey))) me.yaw = wrapPi(me.yaw + ey * ease(A.yaw * k, dt));
-    if (A.pitch && busy && !(Math.abs(ly) > 1e-4 && Math.sign(ly) !== Math.sign(ep))) me.pitch += ep * ease(A.pitch * k, dt);
-  } else if (inp.src === 'keys' && !inp.aim) me.pitch *= 1 - ease(4, dt);   // keyboard only: the view levels itself
+    const away = Math.abs(lx) > 1e-4 && Math.sign(-lx) !== Math.sign(ey);
+    aim.grip = busy && !away ? Math.min(1, aim.grip + dt / 0.3) : 0;
+    if (A.yaw && busy && !away) me.yaw = wrapPi(me.yaw + ey * ease(A.yaw * k * aim.grip, dt));
+    if (A.pitch && busy && !(Math.abs(ly) > 1e-4 && Math.sign(ly) !== Math.sign(ep))) me.pitch += ep * ease(A.pitch * k * aim.grip, dt);
+  } else if (!inp.aim && inp.src === 'keys') me.pitch *= 1 - ease(4, dt);   // keyboard only: the view levels itself
+  else if (!inp.aim && inp.src === 'touch' && save.stick === 'turn' && inp.mz && !T.look && !T.fire) me.pitch *= 1 - ease(1.5, dt);   // and gently while a thumb walks
 }
 
 /* ---------- the agent ---------- */

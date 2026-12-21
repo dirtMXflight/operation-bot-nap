@@ -1,7 +1,8 @@
 /* ======================================================================
    Part 2: controls. Everything ends up in one place, `inp`, so the game
    never cares which device a player used.
-     touch  - left thumb: floating move stick. Right thumb: drag to look.
+     touch  - left thumb: floating stick. Up and down walk, left and right
+              turn (or sidestep, in Settings). Right thumb: drag to look.
               Fire also turns the view while it is held.
      mouse  - captured mouse or trackpad to look, click to zap. If the
               browser won't capture it: drag to look, click to zap.
@@ -19,7 +20,7 @@ const inp = {
 const keys = new Set();
 const mouse = { fire: false, aim: false, drag: false, moved: 0, everLocked: false, noLock: false };
 const T = { stick: null, look: null, fire: null, aimId: null, aimT: 0, aim: false, sx: 0, sy: 0, mx: 0, mz: 0 };
-let keyTurn = 0, keyPitch = 0;      // how fast the arrow keys are turning, so taps are small and holds speed up
+let turnV = 0, pitchV = 0;          // how fast the arrow keys or the stick are turning the view, eased so it never jerks
 
 const prefersTouch = () => {
   try {
@@ -121,7 +122,7 @@ function lookDrag(l, e) {
   l.x = e.clientX; l.y = e.clientY; l.t = e.timeStamp;
   // slow drags are exact and quick flicks turn further, like a trackpad pointer
   const speed = Math.hypot(dx, dy) / ms, boost = 1 + clamp((speed - 0.35) * 0.9, 0, 1.7);
-  const k = 0.23 * RAD * save.look / 100 * (inp.aim ? 0.45 : boost);
+  const k = 0.32 * RAD * save.look / 100 * (inp.aim ? 0.35 : boost);
   inp.lookX += dx * k; inp.lookY -= dy * k * 0.8;
   inp.src = 'touch'; inp.used.touch = true;
 }
@@ -176,7 +177,7 @@ for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e =
 /* let go of everything when the game loses focus, or keys stay stuck down */
 function releaseAll() {
   keys.clear(); mouse.fire = mouse.aim = mouse.drag = false; touchReset();
-  inp.tap = 0; inp.lookX = inp.lookY = 0; keyTurn = keyPitch = 0;
+  inp.tap = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0;
 }
 
 // read every device once per update
@@ -187,11 +188,28 @@ function readInput(dt) {
   const arrowsAim = inp.aim && inp.src === 'keys';                       // in aim mode the arrows move the crosshair
   let mx = k('KeyD') - k('KeyA'), mz = Math.max(k('KeyW'), arrowsAim ? 0 : k('ArrowUp')) - Math.max(k('KeyS'), arrowsAim ? 0 : k('ArrowDown'));
   const n = Math.hypot(mx, mz); if (n > 1) { mx /= n; mz /= n; }
-  inp.mx = clamp(mx + T.mx, -1, 1); inp.mz = clamp(mz + T.mz, -1, 1);
-  // arrow turning: starts gently for small corrections, full speed after about a quarter second
-  const turn = k('ArrowRight') - k('ArrowLeft'), up = arrowsAim ? k('ArrowUp') - k('ArrowDown') : 0;
-  const top = (inp.aim ? 42 : 165) * RAD * save.look / 100, first = top * 0.3;
-  const ramp = (v, dir) => !dir ? 0 : Math.sign(v) !== dir ? dir * first : dir * Math.min(top, Math.abs(v) + (top - first) / 0.25 * dt);
-  keyTurn = ramp(keyTurn, turn); keyPitch = ramp(keyPitch, up);
-  inp.lookX += keyTurn * dt; inp.lookY += keyPitch * dt;
+  // the stick: in 'turn' mode sideways turns the view, and in aim mode the stick moves the crosshair
+  const drive = T.stick !== null && (save.stick === 'turn' || inp.aim);
+  let sx = 0, sy = 0, tz = T.mz;
+  if (drive) {
+    sx = stickCurve(T.mx, 0.2); sy = inp.aim ? stickCurve(T.mz, 0.2) : 0;
+    // up and down get their own dead zone, so turning on the spot doesn't creep; a curve is still walked at full speed
+    tz = inp.aim ? 0 : clamp(Math.sign(T.mz) * Math.max(0, Math.abs(T.mz) - 0.2) * 1.7, -1, 1);
+    if (sx || sy) { inp.src = 'touch'; inp.used.touch = true; }
+  }
+  inp.mx = clamp(mx + (drive ? 0 : T.mx), -1, 1); inp.mz = clamp(mz + tz, -1, 1);
+  // turning picks up speed smoothly and glides to a stop, so a tap is a nudge and a hold is a sweep
+  const turn = k('ArrowRight') - k('ArrowLeft'), up = arrowsAim ? k('ArrowUp') - k('ArrowDown') : 0, look = save.look / 100;
+  const keyTop = (inp.aim ? 34 : 120) * RAD * look, thumbTop = (inp.aim ? 48 : 150) * RAD * look;
+  turnV = glide(turnV, turn ? turn * keyTop : sx * thumbTop, turn ? keyTop / 0.35 : thumbTop / 0.14, dt);
+  pitchV = glide(pitchV, up ? up * keyTop : sy * thumbTop * 0.7, up ? keyTop / 0.35 : thumbTop / 0.14, dt);
+  inp.lookX += turnV * dt; inp.lookY += pitchV * dt;
+}
+// ignore small sideways wobble, then turn gently at first and faster toward the edge
+const stickCurve = (v, dead) => { const u = Math.max(0, Math.abs(v) - dead) / (1 - dead); return Math.sign(v) * Math.pow(u, 1.5); };
+// speed up at a steady rate; slow down or change direction quicker, so it never overshoots much
+function glide(v, goal, rate, dt) {
+  if (!goal || goal * v < 0) { v += (goal - v) * ease(16, dt); return Math.abs(v) < 0.002 && !goal ? 0 : v; }
+  if (Math.abs(goal) < Math.abs(v)) return v + (goal - v) * ease(16, dt);
+  return v + clamp(goal - v, -rate * dt, rate * dt);
 }

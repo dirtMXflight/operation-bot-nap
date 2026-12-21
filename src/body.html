@@ -27,7 +27,7 @@
     <div class="acts"><button id="go">Start</button><button id="restart" class="quiet">Start over</button></div>
     <div id="help">
       <div id="helpTouch">
-        <dl><dt>Left thumb</dt><dd>Slide anywhere on the left to move</dd><dt>Right thumb</dt><dd>Drag to look around</dd><dt>Zap</dt><dd>Hold to fire. Drag it to look while you fire</dd><dt>Aim</dt><dd>Zoom in for careful shots. You stand still</dd><dt>Sneak</dt><dd>Quiet, and low enough to hide behind crates</dd></dl>
+        <dl><dt>Left thumb</dt><dd id="hStick"></dd><dt>Right thumb</dt><dd>Drag to look around, flick to spin</dd><dt>Zap</dt><dd>Hold to fire. Drag it to look while you fire</dd><dt>Aim</dt><dd>Zoom in for careful shots. You stand still</dd><dt>Sneak</dt><dd>Quiet, and low enough to hide behind crates</dd></dl>
       </div>
       <div id="helpKeys">
         <section><h2>Mouse or trackpad</h2><dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Click or Space</dt><dd>Zap</dd><dt>Right-click or F</dt><dd>Hold to aim</dd></dl></section>
@@ -37,12 +37,14 @@
     </div>
     <details id="settings"><summary>Settings</summary>
       <label>Controls <select id="sCtl"><option value="auto">Pick for me</option><option value="touch">Touch</option><option value="laptop">Laptop</option></select></label>
+      <label>Left thumb sideways <select id="sStick"><option value="turn">Turns</option><option value="slide">Sidesteps</option></select></label>
       <label>Auto-aim <output id="sAssistN"></output><input id="sAssist" type="range" min="0" max="150" step="10"></label>
       <label>Look speed <output id="sLookN"></output><input id="sLook" type="range" min="40" max="250" step="10"></label>
       <label class="chk"><input id="sAuto" type="checkbox"> Fire by itself when a bot is in the circle</label>
       <label class="chk"><input id="sLefty" type="checkbox"> Left-handed</label>
       <label class="chk"><input id="sMute" type="checkbox"> Sound</label>
     </details>
+    <p id="news"><b>New in v0.2:</b> smoother arrow keys, and your left thumb can turn you now.</p>
     <p id="verMenu"></p>
   </div>
 </div>
