@@ -1,0 +1,48 @@
+<canvas id="view" aria-label="3D view of the training room"></canvas>
+<div id="glass"></div>
+
+<div id="hud" aria-hidden="true">
+  <div id="ring"></div><div id="dot"></div><div id="hit"></div><div id="hurt"></div>
+  <div id="tl">
+    <div class="bar" id="energyBox"><span>Energy <b id="energyN">100</b></span><i><em id="energy"></em></i></div>
+    <div class="bar" id="heatBox"><span id="heatT">Laser heat</span><i><em id="heat"></em></i></div>
+    <div id="sneakTag" hidden>Sneaking</div>
+  </div>
+  <div id="tc"><b id="left"></b><span id="clock">0:00</span></div>
+  <div id="toast"></div>
+  <div id="foot"><span id="fps"></span> <span id="ver"></span></div>
+</div>
+<div id="stick"><div id="knob"></div></div>
+<button class="tb" id="bPause" aria-label="Pause">II</button>
+<button class="tb" id="bFire">Zap</button>
+<button class="tb" id="bAim">Aim</button>
+<button class="tb" id="bSneak">Sneak</button>
+
+<div id="card" role="dialog" aria-modal="true" aria-labelledby="title">
+  <div class="in">
+    <p id="kicker"></p>
+    <h1 id="title"></h1>
+    <p id="lead"></p>
+    <div id="results"></div>
+    <div class="acts"><button id="go">Start</button><button id="restart" class="quiet">Start over</button></div>
+    <div id="help">
+      <div id="helpTouch">
+        <dl><dt>Left thumb</dt><dd>Slide anywhere on the left to move</dd><dt>Right thumb</dt><dd>Drag to look around</dd><dt>Zap</dt><dd>Hold to fire. Drag it to look while you fire</dd><dt>Aim</dt><dd>Zoom in for careful shots. You stand still</dd><dt>Sneak</dt><dd>Quiet, and low enough to hide behind crates</dd></dl>
+      </div>
+      <div id="helpKeys">
+        <section><h2>Mouse or trackpad</h2><dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Click or Space</dt><dd>Zap</dd><dt>Right-click or F</dt><dd>Hold to aim</dd></dl></section>
+        <section><h2>Keyboard only</h2><dl><dt>Arrows</dt><dd>Walk and turn</dd><dt>A D</dt><dd>Sidestep</dd><dt>Space</dt><dd>Zap. Auto-aim does up and down</dd><dt>Hold F</dt><dd>Arrows move the aim</dd></dl></section>
+        <p>C sneaks, P pauses, R starts over, M turns sound on or off.</p>
+      </div>
+    </div>
+    <details id="settings"><summary>Settings</summary>
+      <label>Controls <select id="sCtl"><option value="auto">Pick for me</option><option value="touch">Touch</option><option value="laptop">Laptop</option></select></label>
+      <label>Auto-aim <output id="sAssistN"></output><input id="sAssist" type="range" min="0" max="150" step="10"></label>
+      <label>Look speed <output id="sLookN"></output><input id="sLook" type="range" min="40" max="250" step="10"></label>
+      <label class="chk"><input id="sAuto" type="checkbox"> Fire by itself when a bot is in the circle</label>
+      <label class="chk"><input id="sLefty" type="checkbox"> Left-handed</label>
+      <label class="chk"><input id="sMute" type="checkbox"> Sound</label>
+    </details>
+    <p id="verMenu"></p>
+  </div>
+</div>
