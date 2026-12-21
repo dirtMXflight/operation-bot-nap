@@ -1,0 +1,195 @@
+/* ======================================================================
+   Part 1b: levels. Each one is a text map you can sketch on graph paper,
+   one letter per square meter, plus lists of bots, lamps and jobs.
+
+     #  wall                     S  tall shelf (hides you standing)
+     C  crate, D  counter, W  workbench (low: they hide you sneaking)
+     B  giant stuffed bear       G  the bots' charging station
+     T  play tunnel: you duck through, bots don't fit
+     K  door that needs the key  X  door that opens when the power is off
+     P  the agent's starting spot                         .  floor
+   ====================================================================== */
+const ROOM_H = 3.2, TUNNEL_H = 1.1;
+const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, T: ROOM_H, K: ROOM_H, X: ROOM_H };
+const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // headings on the map
+
+const LEVELS = {
+  training: {
+    name: 'Training room', face: RIGHT, view: [10.5, 14.5, UP],
+    map: [
+      '######################',
+      '#....................#',
+      '#..S....CC......S....#',
+      '#..S............S....#',
+      '#..S............S....#',
+      '#.......CC...........#',
+      '#............####....#',
+      '#...C........#.......#',
+      '#...C........#.......#',
+      '#............#.......#',
+      '#..SSS.......#..CC...#',
+      '#............#.......#',
+      '#.......C....#.......#',
+      '#######............C.#',
+      '#.P..................#',
+      '######################'
+    ],
+    bots: [
+      { type: 'sweeper', loop: [[11.5, 9.5], [11.5, 4.5], [6.5, 4.5], [6.5, 9.5]] },
+      { type: 'sweeper', loop: [[18.5, 2.5], [18.5, 5.5], [13.5, 4.5], [13.5, 1.5]] },
+      { type: 'lookout', loop: [[17.5, 8.5]], face: 4 }
+    ],
+    lamps: [[3.4, 14.5], [6, 3.5], [15, 3], [8.5, 9], [17.5, 9], [5, 13], [15, 13.2]],
+    zones: [], windows: [[11, 1.02, 0], [5.5, 1.02, 0], [1.02, 12.5, 1]], signs: []
+  },
+
+  toystore: {
+    name: 'Save the Toy Store', face: UP, view: [15.5, 23.4, UP], target: 180,
+    map: [
+      '################################',
+      '#..............................#',
+      '#.C............................#',
+      '#.....CC.......C......CC.......#',
+      '####X###########################',
+      '#.........#..........#.........#',
+      '#..SSSS...#.WWW......#...S.....#',
+      '#.........K......GG..#...S.....#',
+      '#..SSSS...#......GG..#....WWW..#',
+      '#.........#..........#.........#',
+      '#..SSSS.CC#.W........#.......S.#',
+      '#.........#.W....C...#..C....S.#',
+      '#.........#..........#.........#',
+      '##..#########K########..####..##',
+      '#..............................#',
+      '#..............................#',
+      '##T#####..DDDDDDDDDDDD..########',
+      '##T#...........................#',
+      '##T#...........................#',
+      '#..............................#',
+      '#..SSS...CC...SSSS..CC...SSSS..#',
+      '#..............................#',
+      '#.B..SSSS...CC..SSSS..CC..SSS..#',
+      '#..............................#',
+      '####..##########################',
+      '#........#######################',
+      '#...P....#######################',
+      '################################'
+    ],
+    bots: [
+      { type: 'sweeper', loop: [[10.5, 18.5], [5.5, 18.5], [7.5, 21.5], [11.5, 21.5]] },
+      { type: 'sweeper', loop: [[18.5, 21.5], [28.5, 21.5], [28.5, 18.5], [18.5, 18.5]] },
+      { type: 'lookout', loop: [[15.5, 14.5]], face: DOWN },
+      { type: 'sweeper', loop: [[8.5, 11.5], [1.5, 11.5], [1.5, 7.5], [8.5, 7.5]] },
+      { type: 'sweeper', loop: [[23.5, 11.5], [23.5, 5.5], [28.5, 5.5], [28.5, 9.5]] },
+      { type: 'lookout', loop: [[15.5, 9.5]], face: DOWN },
+      { type: 'sweeper', loop: [[12.5, 1.5], [26.5, 1.5]] }
+    ],
+    lamps: [[4.5, 25.5], [5, 21.3], [12, 21.3], [20, 21.3], [27.5, 21.3], [9, 17.6], [16, 17.9], [24, 17.6], [6, 14.7], [16, 14.6], [26, 14.7],
+      [2.2, 7.4], [7.6, 9.3], [13.5, 7.6], [17, 11], [26.5, 7.4], [25, 11], [4.5, 2], [14, 2], [26, 2]],
+    // floor and wall colors by room: [x0, z0, x1, z1, floor A, floor B, skirting, lower wall, stripe, upper wall]
+    zones: [
+      { name: 'alley', at: [0, 0, 32, 4], outdoors: true, colors: [0x5d678f, 0x59638b, 0x3b3550, 0x8a5a5c, 0x8a5a5c, 0x7d5054] },
+      { name: 'stockroom', at: [0, 4, 10, 13], colors: [0x8d93ad, 0x838aa6, 0x3a4678, 0x6a7bb0, 0xf0a94e, 0x9fabd6] },
+      { name: 'workshop', at: [10, 4, 21, 13], colors: [0xa98a6a, 0x9d7f60, 0x4a3b5c, 0xc0694e, 0xffd27a, 0xc9b7a8] },
+      { name: 'office', at: [21, 4, 32, 13], colors: [0x5f9a86, 0x588f7d, 0x2f4a63, 0x4a8f86, 0xffd27a, 0xb9d6c6] },
+      { name: 'corridor', at: [0, 13, 32, 16.5], colors: [0x9aa3cf, 0x7f8abb, 0x3d4a86, 0x6d74bd, 0xffc15e, 0xb3bbea] },
+      { name: 'shop', at: [0, 16.5, 32, 28], colors: [0xf0dcc0, 0xc58fa6, 0x4b3f7c, 0x3fa79a, 0xffc15e, 0xf0c9c0] }
+    ],
+    windows: [[12, 23.98, 2], [18, 23.98, 2], [24, 23.98, 2]],
+    signs: [
+      { t: 'Toy Store', x: 16, y: 2.72, z: 14.02, face: DOWN, w: 4.4, col: '#ffd45e' },
+      { t: 'Stockroom', x: 5.1, y: 2.2, z: 14.02, face: DOWN, w: 1.8, col: '#b9c8ff' },
+      { t: 'Workshop', x: 11.6, y: 2.2, z: 14.02, face: DOWN, w: 1.8, col: '#ffb38a' },
+      { t: 'Office', x: 25.2, y: 2.2, z: 14.02, face: DOWN, w: 1.4, col: '#9af0d0' },
+      { t: 'Workshop', x: 9.98, y: 2.2, z: 5.9, face: LEFT, w: 1.8, col: '#ffb38a' },
+      { t: 'Alley', x: 6, y: 2.2, z: 5.02, face: DOWN, w: 1.2, col: '#b9c8ff' },
+      { t: 'Play tunnel', x: 2.5, y: 1.62, z: 19.03, face: DOWN, w: 1.6, col: '#ffd45e' }
+    ],
+    // jobs in order; the pointer on screen leads to each one's spot
+    jobs: [
+      { id: 'key', text: 'Find the workshop key', short: 'Find the key', spot: [26.5, 9.5] },
+      { id: 'power', text: 'Shut down the bot charging station', short: 'Shut down the charger', spot: [18.5, 10.5] },
+      { id: 'exit', text: 'Get out through the back alley', short: 'Get out the back', spot: [29, 2] }
+    ],
+    brief: 'Madame Wideawake wants every toy in town switched on all night, starting here. The key was last seen on the office desk. Her Lookouts ring a bell for help, so be quick or be quiet.',
+    key: [26.5, 1.25, 8.5], vest: [8.5, 1.0, 5.6], station: [18, 8], bell: [9.2, 1.45, 14.04], pad: [30.3, 14.5], exit: [29, 2, 1.3],
+    hints: [
+      { at: [3, 23, 7, 24], keys: 'Press C to sneak. Low crates hide you then.', touch: 'Tap Sneak. Low crates hide you then.' },
+      { at: [1, 18.6, 4, 21], keys: 'The play tunnel sneaks past the front counter.', touch: 'The play tunnel sneaks past the front counter.' }
+    ]
+  }
+};
+
+/* ---------- the level being played ---------- */
+let level = null, levelId = '', MAP_W = 0, MAP_H = 0;
+const openDoors = new Set();                                            // letters of the doors that are open
+function setLevel(id) { levelId = id; level = LEVELS[id]; MAP_W = level.map[0].length; MAP_H = level.map.length; openDoors.clear(); }
+const cellAt = (cx, cz) => { if (cz < 0 || cz >= MAP_H || cx < 0 || cx >= MAP_W) return '#'; const c = level.map[cz][cx]; return openDoors.has(c) ? '.' : c; };
+const solidAt = (cx, cz) => cellAt(cx, cz) in TALL;
+// what blocks the agent: like the bots, except that the agent fits in a tunnel
+const blocksAgent = (cx, cz) => { const c = cellAt(cx, cz); return c !== 'T' && c in TALL; };
+const inTunnel = (x, z, r) => { for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) if (cellAt(cx, cz) === 'T') return true; return false; };
+const zoneAt = (x, z) => level.zones.find(q => x >= q.at[0] && z >= q.at[1] && x < q.at[2] && z < q.at[3]) || null;
+
+// Distance along a ray to the first solid thing, floor and ceiling included.
+// Walks the map one square at a time, so big levels cost no more than small ones.
+function rayWorld(ox, oy, oz, dx, dy, dz, max) {
+  let end = max;
+  if (dy < -1e-6) end = Math.min(end, -oy / dy);
+  if (dy > 1e-6) end = Math.min(end, (ROOM_H - oy) / dy);
+  let cx = Math.floor(ox), cz = Math.floor(oz), t = 0;
+  const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ax = Math.abs(dx) < 1e-9 ? Infinity : 1 / Math.abs(dx), az = Math.abs(dz) < 1e-9 ? Infinity : 1 / Math.abs(dz);
+  let nx = ax === Infinity ? Infinity : (sx > 0 ? cx + 1 - ox : ox - cx) * ax, nz = az === Infinity ? Infinity : (sz > 0 ? cz + 1 - oz : oz - cz) * az;
+  for (let guard = 0; guard < 200 && t <= end; guard++) {
+    const out = Math.min(nx, nz, end), c = cellAt(cx, cz);
+    if (c in TALL) {
+      const lo = c === 'T' ? TUNNEL_H : 0, hi = TALL[c], y = oy + dy * t;
+      if (y >= lo && y <= hi) return t;
+      const edge = y > hi ? hi : lo, u = (edge - oy) / dy;                // comes down onto the top, or up into a tunnel roof
+      if (u >= t && u <= out) return u;
+    }
+    if (out >= end) break;
+    if (nx < nz) { t = nx; nx += ax; cx += sx; } else { t = nz; nz += az; cz += sz; }
+  }
+  return end;
+}
+function canSee(ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz);
+  return d < 1e-6 || rayWorld(ax, ay, az, dx / d, dy / d, dz / d, d) >= d - 1e-4;
+}
+
+// push a circle out of every solid square it overlaps, so it slides along walls
+function slide(o, r, solid = solidAt) {
+  for (let pass = 0; pass < 2; pass++)
+    for (let cz = Math.floor(o.z - r); cz <= Math.floor(o.z + r); cz++) for (let cx = Math.floor(o.x - r); cx <= Math.floor(o.x + r); cx++) {
+      if (!solid(cx, cz)) continue;
+      const nx = clamp(o.x, cx, cx + 1), nz = clamp(o.z, cz, cz + 1), dx = o.x - nx, dz = o.z - nz, d = Math.hypot(dx, dz);
+      if (d >= r) continue;
+      if (d > 1e-6) { o.x = nx + dx / d * r; o.z = nz + dz / d * r; continue; }
+      // the center itself is inside the block: leave by the nearest open side
+      const out = [[o.x - cx, -1, 0], [cx + 1 - o.x, 1, 0], [o.z - cz, 0, -1], [cz + 1 - o.z, 0, 1]].filter(s => !solid(cx + s[1], cz + s[2])).sort((a, b) => a[0] - b[0])[0];
+      if (out) { if (out[1]) o.x = out[1] < 0 ? cx - r : cx + 1 + r; else o.z = out[2] < 0 ? cz - r : cz + 1 + r; }
+    }
+}
+
+// shortest walk between two spots over open squares; returns the square centers to visit
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function findPath(ax, az, bx, bz, solid = solidAt) {
+  const s = Math.floor(az) * MAP_W + Math.floor(ax), g = Math.floor(bz) * MAP_W + Math.floor(bx);
+  if (s === g) return [[bx, bz]];
+  const from = new Int32Array(MAP_W * MAP_H).fill(-1), q = [s]; from[s] = s;
+  for (let i = 0; i < q.length && from[g] < 0; i++) {
+    const cx = q[i] % MAP_W, cz = (q[i] / MAP_W) | 0;
+    for (const [dx, dz] of DIRS) {
+      const n = (cz + dz) * MAP_W + cx + dx;
+      if (solid(cx + dx, cz + dz) || from[n] >= 0) continue;
+      if (dx && dz && (solid(cx + dx, cz) || solid(cx, cz + dz))) continue;   // no cutting corners
+      from[n] = q[i]; q.push(n);
+    }
+  }
+  if (from[g] < 0) return [];
+  const out = []; for (let c = g; c !== s; c = from[c]) out.push([c % MAP_W + 0.5, ((c / MAP_W) | 0) + 0.5]);
+  return out.reverse();
+}
+// the agent's own way through: locked doors count as open, because the pointer leads up to them
+const guideSolid = (cx, cz) => { const c = cellAt(cx, cz); return c in TALL && c !== 'K' && c !== 'X'; };

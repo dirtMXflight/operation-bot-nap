@@ -5,26 +5,34 @@
   <div id="ring"></div><div id="dot"></div><div id="hit"></div><div id="hurt"></div>
   <div id="tl">
     <div class="bar" id="energyBox"><span>Energy <b id="energyN">100</b></span><i><em id="energy"></em></i></div>
+    <div class="bar" id="shieldBox" hidden><span>Shield vest</span><i><em id="shield"></em></i></div>
     <div class="bar" id="heatBox"><span id="heatT">Laser heat</span><i><em id="heat"></em></i></div>
     <div id="sneakTag" hidden>Sneaking</div>
+    <div id="bellTag" hidden>Bell ringing!</div>
   </div>
-  <div id="tc"><b id="left"></b><span id="clock">0:00</span></div>
+  <div id="tc"><b id="left"></b><span id="guide" hidden><i id="arrow"></i> <span id="dist"></span> &middot; </span><span id="clock">0:00</span></div>
+  <ul id="list" class="jobs" hidden></ul>
+  <div id="useTag" hidden></div>
   <div id="toast"></div>
   <div id="foot"><span id="fps"></span> <span id="ver"></span></div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 <button class="tb" id="bPause" aria-label="Pause">II</button>
+<button class="tb" id="bUse"></button>
 <button class="tb" id="bFire">Zap</button>
 <button class="tb" id="bAim">Aim</button>
 <button class="tb" id="bSneak">Sneak</button>
+
+<svg id="plane" viewBox="0 0 100 60" aria-hidden="true"><path d="M2 30 98 4 40 40z" fill="#fff7e2"/><path d="M40 40 98 4 52 56z" fill="#e4d6b2"/><path d="M40 40l3 16 9-10z" fill="#c4b48c"/></svg>
 
 <div id="card" role="dialog" aria-modal="true" aria-labelledby="title">
   <div class="in">
     <p id="kicker"></p>
     <h1 id="title"></h1>
     <p id="lead"></p>
+    <div id="jobsBox"><h2>Your jobs</h2><ul id="jobsList" class="jobs"></ul></div>
+    <div class="acts"><button id="go">Start</button><button id="second" class="quiet"></button><button id="home" class="quiet">Menu</button></div>
     <div id="results"></div>
-    <div class="acts"><button id="go">Start</button><button id="restart" class="quiet">Start over</button></div>
     <div id="help">
       <div id="helpTouch">
         <dl><dt>Left thumb</dt><dd id="hStick"></dd><dt>Right thumb</dt><dd>Drag to look around, flick to spin</dd><dt>Zap</dt><dd>Hold to fire. Drag it to look while you fire</dd><dt>Aim</dt><dd>Zoom in for careful shots. You stand still</dd><dt>Sneak</dt><dd>Quiet, and low enough to hide behind crates</dd></dl>
@@ -32,7 +40,7 @@
       <div id="helpKeys">
         <section><h2>Mouse or trackpad</h2><dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Click or Space</dt><dd>Zap</dd><dt>Right-click or F</dt><dd>Hold to aim</dd></dl></section>
         <section><h2>Keyboard only</h2><dl><dt>Arrows</dt><dd>Walk and turn</dd><dt>A D</dt><dd>Sidestep</dd><dt>Space</dt><dd>Zap. Auto-aim does up and down</dd><dt>Hold F</dt><dd>Arrows move the aim</dd></dl></section>
-        <p>C sneaks, P pauses, R starts over, M turns sound on or off.</p>
+        <p>E uses things, C sneaks, hold Tab for your jobs, P pauses, R starts over, M turns sound on or off.</p>
       </div>
     </div>
     <details id="settings"><summary>Settings</summary>
@@ -43,8 +51,9 @@
       <label class="chk"><input id="sAuto" type="checkbox"> Fire by itself when a bot is in the circle</label>
       <label class="chk"><input id="sLefty" type="checkbox"> Left-handed</label>
       <label class="chk"><input id="sMute" type="checkbox"> Sound</label>
+      <label class="chk"><input id="sMusic" type="checkbox"> Music</label>
     </details>
-    <p id="news"><b>New in v0.2:</b> smoother arrow keys, and your left thumb can turn you now.</p>
+    <p id="news"><b>New in v0.3:</b> your first real mission! Sneak through the toy store, find the key, and shut down the bots’ charger.</p>
     <p id="verMenu"></p>
   </div>
 </div>
