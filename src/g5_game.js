@@ -32,13 +32,39 @@ const SOUND = {
   won: () => [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.26, 0.32, 0.35 + i * 0.12)),
   out: () => [392, 330, 262].forEach((f, i) => tone('triangle', f, f, 0.3, 0.28, i * 0.16))
 };
+Object.assign(SOUND, {
+  got: () => [659, 880, 1175].forEach((f, i) => tone('triangle', f, f, 0.18, 0.28, i * 0.08)),
+  door: () => { tone('sine', 180, 320, 0.35, 0.26); tone('triangle', 90, 140, 0.3, 0.2); },
+  locked: () => { tone('square', 170, 150, 0.07, 0.12); tone('square', 170, 150, 0.07, 0.12, 0.12); },
+  power: () => { tone('sawtooth', 520, 40, 1.3, 0.16); tone('sine', 880, 60, 1.5, 0.26); },
+  bell: () => tone('square', 700, 720, 0.1, 0.08),
+  bellOff: () => tone('sine', 900, 300, 0.25, 0.22),
+  helper: () => [300, 400, 520].forEach((f, i) => tone('square', f, f * 1.05, 0.08, 0.08, i * 0.07)),
+  hint: () => tone('sine', 740, 740, 0.12, 0.1)
+});
+/* tiptoe music: plucked strings while you sneak, and a music box that hurries when a bot is after you */
+const PLUCK = [0, null, 7, null, 3, null, 7, 10, 0, null, 8, null, 5, 3, 2, null], BOXY = [12, 15, 19, 15, 24, 19, 15, 19, 12, 15, 20, 15, 23, 20, 17, 14];
+const music = { next: 0, i: 0 };
+function playMusic() {
+  if (!ac || save.mute || !save.music || state !== 'play') { music.next = 0; return; }
+  const chased = mission.bell > 0 || bots.some(b => b.mood === 'chase'), beat = chased ? 0.17 : 0.27, now = ac.currentTime;
+  if (!music.next || music.next < now) music.next = now + 0.05;
+  while (music.next < now + 0.12) {
+    const k = music.i++ % 32, n = PLUCK[k % 16], base = k < 16 ? 110 : 98, at_ = music.next - now, hz = s => base * Math.pow(2, s / 12);
+    if (n !== null) tone('triangle', hz(n), hz(n) * 0.995, 0.22, 0.13, at_);
+    if (chased || k % 8 === 4) tone('sine', hz(BOXY[k % 16]) * 2, hz(BOXY[k % 16]) * 2, 0.3, 0.05, at_);
+    music.next += beat * (chased || k % 2 ? 1 : 1.12);                   // a little swing while tiptoeing
+  }
+}
+let ringT = 0;
+function playBell(dt) { if (!mission.bell || state !== 'play') { ringT = 0; return; } ringT -= dt; if (ringT <= 0) { ringT = 0.5; tone('triangle', 1245, 1240, 0.3, 0.12); tone('sine', 1660, 1650, 0.24, 0.07); } }
 function toggleMute() { save.mute = !save.mute; writeSave(); if (out) out.gain.value = save.mute ? 0 : 0.5; $('sMute').checked = !save.mute; toast(save.mute ? 'Sound off' : 'Sound on'); }
 
 /* ---------- heads-up display: only touches the page when something changed ---------- */
 const shown = {};
 const put = (key, v, fn) => { if (shown[key] !== v) { shown[key] = v; fn(v); } };
 let toastT = 0, hitT = 0, hurtT = 0, hurtFrom = [0, 0];
-function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); toastT = 2.6; }
+function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); toastT = 2 + t.length * 0.03; }
 function hud(dt) {
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
   hitT = Math.max(0, hitT - dt); hurtT = Math.max(0, hurtT - dt);
@@ -46,15 +72,40 @@ function hud(dt) {
   put('ring', Math.round(px * 2), v => { const s = $('ring').style; s.width = s.height = v + 'px'; s.marginLeft = s.marginTop = -v / 2 + 'px'; s.opacity = v ? 1 : 0; });
   put('lock', !!aim.target, v => $('ring').classList.toggle('lock', v));
   put('hit', hitT > 0, v => $('hit').classList.toggle('on', v));
+  put('shield', Math.ceil(me.shield), v => { $('shield').style.transform = 'scaleX(' + v / 50 + ')'; $('shieldBox').hidden = !v; });
   put('energy', Math.ceil(me.energy), v => { $('energy').style.transform = 'scaleX(' + v / 100 + ')'; $('energyN').textContent = v; $('energyBox').classList.toggle('low', v <= 30); });
   put('heat', Math.round(me.heat * 50), v => { $('heat').style.transform = 'scaleX(' + v / 50 + ')'; });
   put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); $('heatT').textContent = v ? 'Cooling down' : 'Laser heat'; });
-  put('left', bots.filter(b => b.mood !== 'asleep').length, v => { $('left').textContent = v + (v === 1 ? ' bot awake' : ' bots awake'); });
+  if (level.jobs) { const j = jobNow(); put('left', j ? j.short : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
+  else put('left', bots.filter(b => b.mood !== 'asleep').length, v => { $('left').textContent = v + (v === 1 ? ' bot awake' : ' bots awake'); });
+  put('guide', !!level.jobs, v => { $('guide').hidden = !v; });
+  put('bellTag', mission.bell > 0, v => { $('bellTag').hidden = !v; });
+  put('use', mission.prompt, v => { $('useTag').hidden = !v || touchOn; $('useTag').textContent = 'Press E: ' + v.toLowerCase(); $('bUse').textContent = v; $('bUse').classList.toggle('ready', !!v); });
+  put('list', keys.has('Tab') || listT > 0, v => { $('list').hidden = !v; if (v) jobList($('list')); });
+  listT = Math.max(0, listT - dt);
   put('clock', Math.floor(roundT), v => { $('clock').textContent = Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); });
-  put('sneak', inp.sneak, v => { $('sneakTag').hidden = !v; $('bSneak').classList.toggle('on', v); });
+  put('sneak', !!me.low, v => { $('sneakTag').hidden = !v; $('bSneak').classList.toggle('on', v); });
   put('hurt', hurtT > 0, v => { $('hurt').style.opacity = v ? 1 : 0; });
   if (hurtT > 0) { const a = wrapPi(Math.atan2(-(hurtFrom[0] - me.x), -(hurtFrom[1] - me.z)) - me.yaw); $('hurt').style.transform = 'rotate(' + (-a / RAD).toFixed(0) + 'deg)'; }
 }
+/* the pointer under the clock: which way the next job is, following the halls and not the straight line */
+let guideT = 0, guideTo = null, listT = 0;
+function pointer(dt, job) {
+  if (!job) return;
+  guideT -= dt;
+  if (guideT <= 0) {
+    guideT = 0.4; const path = findPath(me.x, me.z, job.spot[0], job.spot[1], guideSolid);
+    // aim for the farthest step along the way that the agent could walk straight to
+    guideTo = path[0] || job.spot; for (const q of path) { if (!canSee(me.x, 0.6, me.z, q[0], 0.6, q[1])) break; guideTo = q; }
+    let d = 0, a = [me.x, me.z]; for (const q of path) { d += Math.hypot(q[0] - a[0], q[1] - a[1]); a = q; }
+    put('dist', Math.round(d), v => { $('dist').textContent = v + ' m'; });
+  }
+  const a = wrapPi(Math.atan2(-(guideTo[0] - me.x), -(guideTo[1] - me.z)) - me.yaw); put('arrow', Math.round(-a / RAD / 5) * 5, v => { $('arrow').style.transform = 'rotate(' + v + 'deg)'; });
+}
+function jobList(box) {
+  box.replaceChildren(...(level.jobs || []).map(j => { const li = document.createElement('li'); li.textContent = j.text; if (jobDone(j.id)) li.className = 'done'; return li; }));
+}
+const GOT = { key: 'Got the workshop key!', vest: 'Shield vest! It soaks up static for you.' };
 function playEvents() {
   for (const e of fx) {
     if (SOUND[e.kind]) SOUND[e.kind]();
@@ -62,55 +113,79 @@ function playEvents() {
     if (e.kind === 'fizz') spark(e.x, e.y, e.z, 0.5, 0xb48cff);
     if (e.kind === 'sleep') { spark(e.b.x, 1.4, e.b.z, 1.4, 0x7dffe0); toast(e.button ? 'Power button! Lights out.' : 'Bot asleep'); }
     if (e.kind === 'ouch') { hurtT = 0.9; hurtFrom = [e.x, e.z]; try { if (navigator.vibrate && touchOn) navigator.vibrate(30); } catch (_) {} }
+    if (e.kind === 'got') toast(GOT[e.what]);
+    if (e.kind === 'locked') toast(e.why);
+    if (e.kind === 'door') toast(e.letter === 'K' ? 'Workshop open' : 'Alley door open');
+    if (e.kind === 'power') { toast('Charging station is off. Now get out the back!'); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
+    if (e.kind === 'bell') toast(mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box in the hall.' : 'The bell is ringing!');
+    if (e.kind === 'bellOff') toast(e.how === 'time' ? 'The bell stopped' : 'Bell off. Nice and quiet.');
+    if (e.kind === 'helper') toast('A helper bot is coming');
+    if (e.kind === 'hint') toast(touchOn ? e.touch : e.keys);
     if (e.kind === 'hot') toast('Laser is hot. Give it a second.');
   }
   fx.length = 0;
 }
 
-/* ---------- cards: start, pause, results ---------- */
+/* ---------- cards: start, briefing, pause, results ---------- */
 const NAMES = { touch: 'touch', mouse: 'mouse or trackpad', keys: 'keyboard only' };
-const secs = t => t.toFixed(1) + ' s';
+const secs = t => t < 60 ? t.toFixed(1) + ' s' : Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+let cardKind = 'menu';
 function card(kind) {
+  const m = !!level.jobs; cardKind = kind;
   $('card').hidden = false; document.body.dataset.card = kind;
-  $('kicker').textContent = { menu: 'S.N.O.O.Z.E. training room', pause: 'Paused', won: 'Room clear', out: 'Tagged out' }[kind];
-  $('title').textContent = { menu: 'Operation Bot Nap', pause: 'Take a breath', won: 'All bots asleep!', out: 'Tagged out!' }[kind];
-  $('lead').textContent = { menu: 'Three bots are awake past bedtime. Zap each one until it powers down. A hit on the glowing button on top works in one.', pause: 'The bots are waiting right where you left them.', won: '', out: 'Too much static. Duck behind a crate and let them come to you.' }[kind];
-  $('go').textContent = { menu: 'Start', pause: 'Keep going', won: 'Go again', out: 'Try again' }[kind];
-  $('restart').hidden = kind !== 'pause';
+  $('kicker').textContent = { menu: 'S.N.O.O.Z.E. needs you', brief: 'Mission 1', pause: 'Paused', won: m ? 'Mission complete' : 'Room clear', out: 'Tagged out' }[kind];
+  $('title').textContent = { menu: 'Operation Bot Nap', brief: level.name, pause: 'Take a breath', won: m ? 'The Toy Store is saved!' : 'All bots asleep!', out: 'Tagged out!' }[kind];
+  $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, starting at the toy store.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? 'The lights are out, and its bots will help the shopkeeper in the morning.' : '', out: 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
+  $('go').textContent = { menu: 'Save the Toy Store', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
+  $('second').textContent = kind === 'menu' ? 'Training room' : 'Start over'; $('second').hidden = kind !== 'menu' && kind !== 'pause';
+  $('home').hidden = kind === 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
-  $('help').hidden = kind === 'won' || kind === 'out'; $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
+  $('jobsBox').hidden = !m || (kind !== 'brief' && kind !== 'pause'); if (m) jobList($('jobsList'));
+  $('help').hidden = kind === 'won' || kind === 'out' || kind === 'brief'; $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
+  $('settings').hidden = kind === 'brief'; $('news').hidden = $('verMenu').hidden = kind !== 'menu';
   $('card').scrollTop = 0; $('go').focus({ preventScroll: true });
 }
-function startRound(fromMouse) { resetRound(); releaseAll(); perf.reset(); for (const k in shown) delete shown[k]; begin(fromMouse); }
+function startRound(fromMouse) { resetRound(); releaseAll(); perf.reset(); toastT = 0; $('toast').classList.remove('on'); listT = guideT = 0; for (const k in shown) delete shown[k]; room.userData.mat.color.setHex(0xffffff); begin(fromMouse); }
 function resume(fromMouse) { releaseAll(); begin(fromMouse); }
 function begin(fromMouse) { wakeAudio(); state = 'play'; $('card').hidden = true; document.body.dataset.card = ''; if (document.activeElement) document.activeElement.blur(); if (fromMouse && !touchOn) grabMouse(); }
 function pause() { if (state !== 'play') return; state = 'pause'; releaseAll(); if (locked()) document.exitPointerLock(); card('pause'); }
-function mainButton(fromMouse) { if (state === 'pause') resume(fromMouse); else if (state !== 'play') startRound(fromMouse); }
+function openLevel(id) { if (levelId !== id) showLevel(id); resetRound(); [me.x, me.z, me.yaw] = level.view; }
+function menu() { state = 'menu'; openLevel('toystore'); card('menu'); }
+function mainButton(fromMouse) {
+  if (state === 'pause') resume(fromMouse);
+  else if (state === 'menu' && cardKind === 'menu') { wakeAudio(); openLevel('toystore'); card('brief'); }
+  else if (state !== 'play') { if (cardKind === 'brief') flyNote(); startRound(fromMouse); }
+}
+// the briefing folds itself into a paper airplane and flies off
+function flyNote() { const p = $('plane'); p.classList.remove('go'); void p.offsetWidth; p.classList.add('go'); }
 function finishRound(won) {
   state = won ? 'won' : 'out'; if (locked()) document.exitPointerLock(); emit(state, {});
-  const how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', old = save.best[how], best = won && !(old <= roundT);
-  if (best) { save.best[how] = Math.round(roundT * 10) / 10; writeSave(); }
-  const p = perf.report(), rows = [
+  const how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', bests = save.best[levelId] || (save.best[levelId] = {}), old = bests[how], best = won && !(old <= roundT);
+  if (best) { bests[how] = Math.round(roundT * 10) / 10; writeSave(); }
+  const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
-    ['Best with ' + NAMES[how], save.best[how] ? secs(save.best[how]) : 'none yet'],
+    ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
+    ...(level.target ? [['Target time', secs(level.target) + (won && roundT <= level.target ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], ['Times the bell rang', String(mission.bells)]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
     ['Frames per second', p ? p.avg + ' (slowest moments ' + p.low + ')' : 'too short to tell']];
   $('results').replaceChildren(...rows.map(r => { const d = document.createElement('div'); for (const [i, t] of r.entries()) { const s = document.createElement(i ? 'b' : 'span'); s.textContent = t; d.append(s); } return d; }));
   // a beat to enjoy it before the card covers the room
-  const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? 900 : 500);
+  const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? (level.jobs ? 1800 : 900) : 500);
 }
 $('go').addEventListener('click', e => mainButton(e.detail > 0));
-$('restart').addEventListener('click', e => startRound(e.detail > 0));
+$('second').addEventListener('click', e => { if (state === 'menu') openLevel('training'); startRound(e.detail > 0); });
+$('home').addEventListener('click', menu);
+$('tc').addEventListener('pointerdown', e => { if (state === 'play' && level.jobs) { e.preventDefault(); listT = listT > 0 ? 0 : 4; } });
 
 /* ---------- settings ---------- */
 function showSettings() {
-  $('sCtl').value = save.ctl; $('sStick').value = save.stick; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute;
+  $('sCtl').value = save.ctl; $('sStick').value = save.stick; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute; $('sMusic').checked = save.music;
   $('hStick').textContent = save.stick === 'turn' ? 'Push up to walk, left or right to turn' : 'Slide any way to move';
   $('sAssistN').textContent = save.assist ? save.assist + '%' : 'Off'; $('sLookN').textContent = save.look + '%';
 }
-for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sAuto', 'sLefty', 'sMute']) $(id).addEventListener('input', () => {
-  save.ctl = $('sCtl').value; save.stick = $('sStick').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked;
+for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sAuto', 'sLefty', 'sMute', 'sMusic']) $(id).addEventListener('input', () => {
+  save.ctl = $('sCtl').value; save.stick = $('sStick').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked; save.music = $('sMusic').checked;
   if (out) out.gain.value = save.mute ? 0 : 0.5;
   writeSave(); applyCtl(); resize(); showSettings(); $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
 });
@@ -144,15 +219,14 @@ function frame(now) {
   requestAnimationFrame(frame); if (!loopOn) return;
   const ms = last ? now - last : 16; last = now; const dt = Math.min(ms / 1000, 0.1);
   if (state === 'play') { perf.add(ms); step(dt); } else if (state === 'won' || state === 'out') for (const b of bots) if (b.mood === 'asleep') b.sleepT += dt;
-  if (state === 'menu') me.yaw = Math.sin(now / 5200) * 0.35;
-  playEvents(); draw(dt); hud(dt);
+  if (state === 'menu') me.yaw = level.view[2] + Math.sin(now / 5200) * 0.35;
+  playEvents(); playMusic(); playBell(dt); draw(dt); hud(dt);
 }
 addEventListener('blur', () => { releaseAll(); pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
-$('ver').textContent = GAME_VERSION; $('verMenu').textContent = 'Feel test ' + GAME_VERSION;
-resetRound(); me.x = 10.5; me.yaw = 0;                                  // the start card looks out over the room
-applyCtl(); showSettings(); resize(); card('menu');
-const makeSigns = () => { signTex = { huh: sign('?', '#ffd45e'), alert: sign('!', '#ff7a5c'), zzz: sign('Zz', '#9fc0ff') }; botView.forEach(v => { v.mood = ''; }); };
+$('ver').textContent = GAME_VERSION; $('verMenu').textContent = GAME_VERSION;
+menu(); applyCtl(); showSettings(); resize(); card('menu');
+const makeSigns = () => { signTex = { huh: sign('?', '#ffd45e'), alert: sign('!', '#ff7a5c'), zzz: sign('Zz', '#9fc0ff') }; botView.forEach(v => { v.mood = ''; }); pictures.forEach(p => p()); };
 if (document.fonts && document.fonts.load) document.fonts.load('110px Anton').then(makeSigns, makeSigns); else makeSigns();
 requestAnimationFrame(frame);

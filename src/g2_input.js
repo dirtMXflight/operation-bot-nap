@@ -15,7 +15,7 @@ const inp = {
   mx: 0, mz: 0,                     // move: right and forward, -1 to 1
   lookX: 0, lookY: 0,               // look since the last update, in radians (right and up are +)
   fire: false, tap: 0,              // held, and single pulses waiting to go
-  aim: false, sneak: false
+  aim: false, sneak: false, use: 0
 };
 const keys = new Set();
 const mouse = { fire: false, aim: false, drag: false, moved: 0, everLocked: false, noLock: false };
@@ -36,21 +36,22 @@ function setTouchUi(on) {
 function applyCtl() { setTouchUi(save.ctl === 'touch' || (save.ctl === 'auto' && prefersTouch())); document.body.classList.toggle('lefty', save.lefty); }
 
 /* ---------- keyboard ---------- */
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'Tab']);
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;                       // leave browser shortcuts alone
   if (state !== 'play') {
     const onControl = e.target && /^(INPUT|SELECT|BUTTON)$/.test(e.target.tagName);
     if (e.code === 'Enter' && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) mainButton(false); }
     else if ((e.code === 'KeyP' || e.code === 'Escape') && state === 'pause' && !e.repeat) resume(false);
-    else if (GAME_KEYS.has(e.code) && !onControl) e.preventDefault();
+    else if (GAME_KEYS.has(e.code) && !onControl && e.code !== 'Tab') e.preventDefault();
     return;
   }
   if (GAME_KEYS.has(e.code)) {
     e.preventDefault();
     if (!e.repeat && e.code === 'Space') inp.tap++;
+    if (!e.repeat && e.code === 'KeyE') inp.use = 1;
     if (!e.repeat && e.code === 'KeyC') inp.sneak = !inp.sneak;
-    keys.add(e.code);
+    keys.add(e.code); if (e.code === 'Tab') return;
     if (touchOn && save.ctl === 'auto') setTouchUi(false);              // a keyboard was used, so clear the thumb buttons away
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { inp.src = 'keys'; inp.used.keys = true; }
   }
@@ -169,6 +170,7 @@ let aimWas = false;
 thumbButton('bAim', (e, b) => { if (T.aimId) return; T.aimId = newLook(e); T.aimT = e.timeStamp; aimWas = T.aim; T.aim = true; b.classList.add('on'); },
   e => { if (T.aimId && e.pointerId === T.aimId.id) lookDrag(T.aimId, e); },
   (e, b) => { if (!T.aimId || e.pointerId !== T.aimId.id) return; T.aimId = null; if (e.timeStamp - T.aimT > 300 || aimWas) T.aim = false; b.classList.toggle('on', T.aim); });
+thumbButton('bUse', () => { inp.use = 1; });
 thumbButton('bPause', () => pause());
 thumbButton('bSneak', () => { inp.sneak = !inp.sneak; });
 for (const ev of ['touchstart', 'touchmove']) document.addEventListener(ev, e => { if (state === 'play' && e.cancelable) e.preventDefault(); }, { passive: false });
@@ -177,7 +179,7 @@ for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e =
 /* let go of everything when the game loses focus, or keys stay stuck down */
 function releaseAll() {
   keys.clear(); mouse.fire = mouse.aim = mouse.drag = false; touchReset();
-  inp.tap = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0;
+  inp.tap = inp.use = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0;
 }
 
 // read every device once per update

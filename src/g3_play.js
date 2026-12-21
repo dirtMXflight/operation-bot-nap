@@ -6,7 +6,7 @@
 let state = 'menu';                 // menu, play, pause, won, out
 let roundT = 0;                     // seconds on the clock this round
 const stats = { pulses: 0, hits: 0, tagged: 0 };
-const me = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, eye: 1.6, energy: 100, heat: 0, hot: false, wait: 0, step: 0 };
+const me = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0 };
 const bots = [], balls = [], fx = [];
 const PLAYER_R = 0.35, BOT_R = 0.42;
 const BOT_PARTS = [[0.35, 0.40], [0.75, 0.42], [1.12, 0.36]];            // body: height and size of each hit ball
@@ -15,17 +15,21 @@ const BOT_EYE = 1.15;
 const emit = (kind, o) => fx.push(Object.assign({ kind }, o));           // sounds and sparks for parts 4 and 5 to show
 
 function resetRound() {
-  let px = 1, pz = 1; MAP.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
-  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: -Math.PI / 2, pitch: 0, eye: 1.6, energy: 100, heat: 0, hot: false, wait: 0, step: 0 });
-  // the agent starts in a side hall, facing the room, with no bot in sight
+  openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
+  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0 });
   bots.length = balls.length = fx.length = 0; roundT = 0;
   Object.assign(stats, { pulses: 0, hits: 0, tagged: 0 });
   inp.sneak = false; inp.used = { touch: false, mouse: false, keys: false };
-  aim.target = null; aim.keep = 0;
-  BOT_SPAWNS.forEach((s, i) => bots.push({
-    id: i, type: s.type, x: s.loop[0][0], z: s.loop[0][1], yaw: i * 2, home: i * 2, loop: s.loop, leg: 0, hp: s.type === 'lookout' ? 4 : 3, mood: 'patrol', seen: 0,
+  aim.target = null; aim.keep = 0; resetMission();
+  level.bots.forEach(addBot);
+}
+function addBot(s) {
+  const i = bots.length, face = s.face !== undefined ? s.face : 0;
+  bots.push({
+    id: i, type: s.type, x: s.loop[0][0], z: s.loop[0][1], yaw: face, home: face, post: face, loop: s.loop, leg: 0, ringT: 0, age: 9, hp: s.type === 'lookout' ? 4 : 3, mood: 'patrol', seen: 0,
     t: 0, path: [], pathT: 0, shot: 1.5, lx: 0, lz: 0, flash: 0, sleepT: 0
-  }));
+  });
+  return bots[i];
 }
 
 /* ---------- auto-aim ----------
@@ -91,14 +95,15 @@ function turnView(dt) {
 
 /* ---------- the agent ---------- */
 function moveAgent(dt) {
-  const top = inp.aim ? 0 : inp.sneak ? 1.9 : 4.2;
+  me.low = inp.sneak || inTunnel(me.x, me.z, 0.55);                      // you always duck for a tunnel
+  const top = inp.aim ? 0 : me.low ? 1.9 : 4.2;
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), wx = (inp.mx * c - inp.mz * s) * top, wz = (-inp.mx * s - inp.mz * c) * top;
   const k = ease(12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
-  me.x += me.vx * dt; me.z += me.vz * dt; slide(me, PLAYER_R);
-  me.eye += ((inp.sneak ? 0.92 : 1.6) - me.eye) * ease(12, dt);
+  me.x += me.vx * dt; me.z += me.vz * dt; slide(me, PLAYER_R, blocksAgent);
+  me.eye += ((me.low ? 0.92 : 1.6) - me.eye) * ease(12, dt);
   // footsteps: running can be heard, sneaking can't
   const v = Math.hypot(me.vx, me.vz); me.step += v * dt;
-  if (me.step > 1.7) { me.step = 0; if (!inp.sneak) { emit('step', {}); noise(me.x, me.z, 3.5); } }
+  if (me.step > 1.7) { me.step = 0; if (!me.low) { emit('step', {}); noise(me.x, me.z, 3.5); } }
 }
 function noise(x, z, r) {
   for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
@@ -142,7 +147,7 @@ function zapBot(b, button) {
   if (b.hp > 0) { emit('bonk', { b }); if (b.mood !== 'chase') { b.mood = 'chase'; b.t = 0; b.shot = 0.9; emit('alert', { b }); } b.seen = 1; b.lx = me.x; b.lz = me.z; return; }
   b.mood = 'asleep'; b.sleepT = 0; b.seen = 0; emit('sleep', { b, button });
   if (aim.target === b) { aim.target = null; aim.keep = 0; }
-  if (bots.every(q => q.mood === 'asleep')) finishRound(true);
+  if (!level.jobs && bots.every(q => q.mood === 'asleep')) finishRound(true);
 }
 function laser(dt) {
   me.wait = Math.max(0, me.wait - dt);
@@ -163,11 +168,11 @@ function laser(dt) {
    patrol > curious (?) > chase (!) > search > patrol, and asleep once zapped */
 function botSees(b) {
   const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz);
-  if (d > (inp.sneak ? 8 : 13)) return 0;
+  if (d > (me.low ? 8 : 13)) return 0;
   const off = Math.abs(wrapPi(Math.atan2(-dx, -dz) - b.yaw));
   if (off > (b.mood === 'chase' ? 80 : 52) * RAD && d > 1.3) return 0;
   if (!canSee(b.x, BOT_EYE, b.z, me.x, me.eye - 0.1, me.z)) return 0;
-  return lerp(2.4, 0.7, clamp((d - 2) / 11, 0, 1)) * (inp.sneak ? 0.55 : 1);   // how fast it notices
+  return lerp(2.4, 0.7, clamp((d - 2) / 11, 0, 1)) * (me.low ? 0.55 : 1);   // how fast it notices
 }
 function turnTo(b, yaw, rate, dt) { const e = wrapPi(yaw - b.yaw), m = rate * dt; b.yaw = wrapPi(b.yaw + clamp(e, -m, m)); return Math.abs(e); }
 function walkTo(b, x, z, speed, dt) {
@@ -185,7 +190,7 @@ function throwStatic(b) {
   balls.push({ x: sx, y: 0.95, z: sz, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, t: 0 }); emit('throw', { b });
 }
 function updateBot(b, dt) {
-  b.flash = Math.max(0, b.flash - dt * 4); b.t += dt;
+  b.flash = Math.max(0, b.flash - dt * 4); b.t += dt; b.age += dt;
   if (b.mood === 'asleep') { b.sleepT += dt; return; }
   const see = botSees(b);
   if (see) { b.seen = Math.min(1, b.seen + see * dt); b.lx = me.x; b.lz = me.z; }
@@ -202,13 +207,15 @@ function updateBot(b, dt) {
     else if (walkTo(b, b.lx, b.lz, 1.8, dt) || b.t > 7) { b.mood = 'search'; b.t = 0; b.home = b.yaw; }
   } else if (b.mood === 'search') {
     turnTo(b, b.home + Math.sin(b.t * 1.8) * 1.8, 3, dt);
-    if (b.t > 4) { b.mood = 'patrol'; b.seen = 0; b.home = b.id * 2; }
+    if (b.t > 4) { b.mood = 'patrol'; b.seen = 0; b.home = b.post; }
   } else {
     const d = Math.hypot(me.x - b.x, me.z - b.z);
     b.lost = see ? 0 : (b.lost || 0) + dt;
     if (see) turnTo(b, Math.atan2(-(me.x - b.x), -(me.z - b.z)), 4, dt);
     if (!see || d > 6) { if (walkTo(b, b.lx, b.lz, 2.5, dt) && !see) b.lost += dt; }
     b.shot -= dt;
+    // a Lookout that keeps you in sight calls for help
+    if (b.type === 'lookout' && level.bell) { b.ringT = see ? b.ringT + dt : 0; if (b.ringT > 2.5 && !mission.bell) ringBell(); }
     if (see && b.shot <= 0) { throwStatic(b); b.shot = 1.9; }
     if (b.lost > 4) { b.mood = 'search'; b.t = 0; b.home = b.yaw; b.seen = 0.3; }
   }
@@ -221,11 +228,65 @@ function nudge(b, x, z, r) { const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx
 function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {
     const p = balls[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-    const c = cellAt(Math.floor(p.x), Math.floor(p.z)), wall = (c in TALL && p.y < TALL[c]) || p.y < 0.05 || p.y > 3.2 || p.t > 6;
+    const c = cellAt(Math.floor(p.x), Math.floor(p.z)), wall = (c in TALL && p.y < TALL[c] && (c !== 'T' || p.y > TUNNEL_H)) || p.y < 0.05 || p.y > 3.2 || p.t > 6;
     const low = p.y < me.eye + 0.2, near = Math.hypot(p.x - me.x, p.z - me.z) < PLAYER_R + 0.12;
-    if (near && low) { me.energy = Math.max(0, me.energy - 12); stats.tagged++; emit('ouch', { x: p.x - p.vx, z: p.z - p.vz }); balls.splice(i, 1); if (me.energy <= 0) { finishRound(false); return; } }
+    if (near && low) { tagAgent(12); stats.tagged++; emit('ouch', { x: p.x - p.vx, z: p.z - p.vz }); balls.splice(i, 1); if (me.energy <= 0) { finishRound(false); return; } }
     else if (wall) { emit('fizz', { x: p.x, y: p.y, z: p.z }); balls.splice(i, 1); }
   }
+}
+
+/* ---------- the mission: jobs, doors, the alarm bell ---------- */
+const mission = { key: false, power: false, vest: false, bell: 0, bells: 0, helpers: 0, sent: false, call: 0, prompt: '', hints: 0, told: 0 };
+const resetMission = () => Object.assign(mission, { key: false, power: false, vest: false, bell: 0, bells: 0, helpers: 0, sent: false, call: 0, prompt: '', hints: 0, told: 0 });
+const jobDone = id => id === 'exit' ? state === 'won' : mission[id];
+const jobNow = () => level.jobs ? level.jobs.find(j => !jobDone(j.id)) || null : null;
+const near = (p, r) => Math.hypot(me.x - p[0], me.z - p[p.length - 1]) < r;
+const BELL_TIME = 20, MAX_HELPERS = 2, MAX_AWAKE = 8;
+
+function tagAgent(n) {                                                  // the shield vest soaks up static first
+  const s = Math.min(me.shield, n); me.shield -= s; me.energy = Math.max(0, me.energy - (n - s));
+}
+function ringBell() { mission.bell = BELL_TIME; mission.bells++; mission.sent = false; mission.call = 0; emit('bell', {}); }
+function stopBell(how) { if (!mission.bell) return; mission.bell = 0; emit('bellOff', { how }); }
+function sendHelper() {
+  if (mission.power || mission.sent || mission.helpers >= MAX_HELPERS || bots.filter(b => b.mood !== 'asleep').length >= MAX_AWAKE || near(level.pad, 4)) return;
+  const [x, z] = level.pad; mission.helpers++; mission.sent = true;     // one helper each time the bell rings
+  const b = addBot({ type: 'sweeper', loop: [[x, z], [6.5, 14.5]], face: LEFT }); b.age = 0; b.mood = 'curious'; b.seen = 0.35; b.lx = me.x; b.lz = me.z; emit('helper', { b });
+}
+// doors slide open for good when the agent walks up with what they need
+function tryDoor(letter, ok, why) {
+  if (openDoors.has(letter)) return;
+  for (let cz = Math.floor(me.z - 0.9); cz <= Math.floor(me.z + 0.9); cz++) for (let cx = Math.floor(me.x - 0.9); cx <= Math.floor(me.x + 0.9); cx++) {
+    if (level.map[cz] && level.map[cz][cx] === letter) {
+      if (ok) { openDoors.add(letter); emit('door', { letter }); } else if (roundT > mission.told) { mission.told = roundT + 4; emit('locked', { why }); }
+      return;
+    }
+  }
+}
+function updateMission(dt) {
+  const L = level;
+  if (!mission.key && near(L.key, 1.25)) { mission.key = true; emit('got', { what: 'key' }); }
+  if (!mission.vest && near(L.vest, 0.9)) { mission.vest = true; me.shield = 50; emit('got', { what: 'vest' }); }
+  tryDoor('K', mission.key, 'Locked. The key is in the office.'); tryDoor('X', mission.power, 'This door runs on the charging station. Shut it down first.');
+  // things to use: one at a time, named on screen
+  const [sx, sz] = L.station, dx = Math.max(sx - 1 - me.x, me.x - sx - 1, 0), dz = Math.max(sz - 1 - me.z, me.z - sz - 1, 0);
+  mission.prompt = mission.bell && near(L.bell, 1.7) ? 'Stop the bell' : !mission.power && Math.hypot(dx, dz) < 1.6 && openDoors.has('K') ? 'Shut it down' : '';
+  if (inp.use) {
+    if (mission.prompt === 'Stop the bell') stopBell('hand');
+    else if (mission.prompt) { mission.power = true; emit('power', {}); stopBell('power'); }
+    inp.use = 0;
+  }
+  if (mission.bell) {
+    mission.bell = Math.max(0, mission.bell - dt); mission.call -= dt;
+    if (mission.call <= 0) {                                            // every few seconds the bell tells the bots nearby where to look
+      mission.call = 4;
+      for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - me.x, b.z - me.z) < 16) { b.mood = 'curious'; b.t = 0; b.lx = me.x; b.lz = me.z; b.seen = Math.max(b.seen, 0.35); }
+      if (mission.bell < BELL_TIME - 3) sendHelper();
+    }
+    if (!mission.bell) emit('bellOff', { how: 'time' });
+  }
+  L.hints.forEach((h, i) => { if (!(mission.hints & 1 << i) && me.x > h.at[0] && me.z > h.at[1] && me.x < h.at[2] && me.z < h.at[3]) { mission.hints |= 1 << i; emit('hint', h); } });
+  if (mission.power && near([L.exit[0], L.exit[1]], L.exit[2])) finishRound(true);
 }
 
 /* one step of the game; dt is seconds */
@@ -234,5 +295,6 @@ function update(dt) {
   roundT += dt;
   readInput(dt); pickTarget(dt); turnView(dt); moveAgent(dt); laser(dt);
   for (const b of bots) { if (state !== 'play') return; updateBot(b, dt); }
+  if (state === 'play' && level.jobs) updateMission(dt);
   if (state === 'play') updateBalls(dt);
 }

@@ -1,5 +1,5 @@
 /* ======================================================================
-   Part 4: everything you see in 3D. The room is one mesh with its lamp
+   Part 4: everything you see in 3D. Each level is a few meshes with lamp
    light painted into the corners once at the start, so even a slow
    Chromebook only has to draw it.
    ====================================================================== */
@@ -35,69 +35,6 @@ const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new 
 const toy = h => { const c = hex(h); return (v, n) => { const k = 0.62 + 0.3 * Math.max(0, n.y) + 0.16 * n.x + 0.1 * n.z; return c.map(q => Math.min(1, q * k)); }; };
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), drum = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n), ball = (r, n = 12) => new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7));
 
-/* ---------- the room, with lamp light baked in ---------- */
-const LAMPS = [[3.4, 3.0, 14.5], [6, 3.0, 3.5], [15, 3.0, 3], [8.5, 3.0, 9], [17.5, 3.0, 9], [5, 3.0, 13], [15, 3.0, 13.2]];
-const lightMemo = new Map();
-function lightAt(x, y, z, n) {
-  const key = x.toFixed(2) + y.toFixed(2) + z.toFixed(2) + n; let c = lightMemo.get(key); if (c) return c;
-  c = [0.24, 0.29, 0.48];                                                // moonlit blue everywhere
-  const px = x + n[0] * 0.06, py = y + n[1] * 0.06, pz = z + n[2] * 0.06;
-  for (const l of LAMPS) {
-    const dx = l[0] - px, dy = l[1] - py, dz = l[2] - pz, d = Math.hypot(dx, dy, dz);
-    if (d > 9) continue;
-    const f = Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / d) * 0.8 + 0.2, k = f * 3.4 / (2.2 + d * d * 0.5) * (canSee(px, py, pz, l[0], l[1], l[2]) ? 1 : 0.16);
-    c[0] += k * 1.0; c[1] += k * 0.72; c[2] += k * 0.38;
-  }
-  const low = y < 0.4 && !n[1] ? 0.72 + y * 0.7 : 1; c = c.map(q => q * low);   // soft dark line where walls meet the floor
-  lightMemo.set(key, c); return c;
-}
-function buildRoom() {
-  const s = new Shape();
-  const face = (a, b, c, d, n, col) => { const k = hex(col), t = q => { const l = lightAt(q[0], q[1], q[2], n); return [Math.min(1, k[0] * l[0]), Math.min(1, k[1] * l[1]), Math.min(1, k[2] * l[2])]; }; s.quad(a, b, c, d, t(a), t(b), t(c), t(d)); };
-  // floor in half-meter tiles, so lamp pools look round; ceiling in big ones
-  for (let z = 1; z < MAP_H - 1; z += 0.5) for (let x = 1; x < MAP_W - 1; x += 0.5) {
-    if (solidAt(Math.floor(x), Math.floor(z))) continue;
-    face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], (Math.floor(x) + Math.floor(z)) % 2 ? 0x8f9bc4 : 0x7683b0);
-  }
-  for (let z = 1; z < MAP_H - 1; z++) for (let x = 1; x < MAP_W - 1; x++) face([x, 3.2, z], [x + 1, 3.2, z], [x + 1, 3.2, z + 1], [x, 3.2, z + 1], [0, -1, 0], 0x4a5688);
-  // sides of every block that touch open floor
-  const TOYS = [0xe8574f, 0xf2b63c, 0x4fb38a, 0x5b8df0, 0xd77bd0];
-  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
-    const c = MAP[z][x], h = TALL[c]; if (!h) continue;
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (x + dx < 0 || z + dz < 0 || x + dx >= MAP_W || z + dz >= MAP_H) continue;
-      const o = TALL[cellAt(x + dx, z + dz)] || 0; if (o >= h) continue;
-      const n = [dx, 0, dz], fx = dx ? x + (dx > 0 ? 1 : 0) : 0, fz = dz ? z + (dz > 0 ? 1 : 0) : 0;
-      // the two ends of this side, in the order that faces outward
-      const e = dx > 0 ? [[fx, z + 1], [fx, z]] : dx < 0 ? [[fx, z], [fx, z + 1]] : dz > 0 ? [[x, fz], [x + 1, fz]] : [[x + 1, fz], [x, fz]];
-      const strip = (y0, y1, col, u0 = 0, u1 = 1, out = 0) => {
-        const P = (u, y) => [lerp(e[0][0], e[1][0], u) + dx * out, y, lerp(e[0][1], e[1][1], u) + dz * out];
-        face(P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1), n, col);
-      };
-      if (c === '#') { strip(0, 0.4, 0x3d4a86); strip(0.4, 1.1, 0x5a69ad); strip(1.1, 1.2, 0xf0a94e); strip(1.2, 2.2, 0x9aa8dc); strip(2.2, 3.2, 0x8896cd); }
-      else if (c === 'C') { strip(0, 1, 0xa9713d); strip(0.06, 0.16, 0xe0a565, 0, 1, 0.012); strip(0.84, 0.94, 0xe0a565, 0, 1, 0.012); strip(0.16, 0.84, 0xe0a565, 0.04, 0.14, 0.012); strip(0.16, 0.84, 0xe0a565, 0.86, 0.96, 0.012); }
-      else {
-        strip(0, h, 0x39427a);
-        for (let k = 0; k < 3; k++) {                                    // toy boxes on three shelves
-          const y = 0.12 + k * 0.7; strip(y - 0.09, y, 0xd8c7a0, 0, 1, 0.02);
-          for (let j = 0; j < 3; j++) { const r = (x * 7 + z * 13 + k * 5 + j * 3 + (dx + 2) * 2 + dz) % 11; strip(y, y + 0.28 + (r % 4) * 0.07, TOYS[r % 5], 0.06 + j * 0.31, 0.06 + j * 0.31 + 0.26, 0.015); }
-        }
-      }
-    }
-    if (c !== '#') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], c === 'C' ? 0xc98d50 : 0x59639c);
-  }
-  // hanging lamps: dark shade, bright bulb
-  for (const l of LAMPS) { s.add(drum(0.12, 0.36, 0.2), at(l[0], 3.02, l[2]), () => hex(0x23305f)); s.add(drum(0.3, 0.3, 0.02), at(l[0], 2.91, l[2]), () => hex(0xffe2a6)); }
-  // two tall windows on the far wall with a night sky, and one on the left
-  const sky = (v, top) => v > top - 0.5 ? hex(0x3f62c4) : hex(0x6f93ea);
-  for (const [x, z, side] of [[11, 1.02, 0], [5.5, 1.02, 0], [1.02, 12.5, 1]]) for (const [a, b] of [[-0.62, -0.03], [0.03, 0.62]]) for (const [y0, y1] of [[1.35, 1.95], [2.0, 2.7]]) {
-    const P = (u, y) => side ? [x, y, z - u] : [x + u, y, z], c0 = sky(y0, 2.7), c1 = sky(y1, 2.7);
-    s.quad(P(a, y0), P(b, y0), P(b, y1), P(a, y1), c0, c0, c1, c1);
-  }
-  return s.mesh();
-}
-world.add(buildRoom()); lightMemo.clear();
-
 /* ---------- small pictures drawn in code: faces, signs, glow ---------- */
 function picture(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; }
 const faceTex = {}; for (const [mood, col, eyes] of [['patrol', '#7ff0ff', 'dot'], ['curious', '#ffd45e', 'wide'], ['chase', '#ff7a5c', 'cross'], ['asleep', '#5a74c8', 'shut']]) faceTex[mood] = picture(128, 80, g => {
@@ -117,6 +54,12 @@ const glowMat = col => new THREE.SpriteMaterial({ map: glowTex, color: col, blen
 
 /* ---------- bots: wheels, a screen and an antenna, so never mistaken for people ---------- */
 const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0] };
+const pictures = [];                                                     // signs with words: drawn again once the font has loaded
+function signPicture(text, col) {
+  const paint = g => { g.clearRect(0, 0, 512, 128); g.fillStyle = 'rgba(16,24,66,.92)'; g.fillRect(4, 8, 504, 112); g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 12, 496, 104); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '74px Anton, Impact, sans-serif'; g.fillText(text, 256, 68, 470); };
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; paint(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  pictures.push(() => { paint(c.getContext('2d')); t.needsUpdate = true; }); return t;
+}
 const SCREEN = new THREE.PlaneGeometry(0.46, 0.29), BUTTON = ball(0.1), SHADE = new THREE.PlaneGeometry(1.3, 1.3);
 function makeBot(type) {
   const [main, trim] = BOT_LOOK[type], s = new Shape(), g = new THREE.Group(), body = new THREE.Group();
@@ -135,7 +78,174 @@ function makeBot(type) {
   body.add(mesh, screen, button); g.add(body, shade, icon); world.add(g);
   return { g, body, mesh, screen, button, icon, mood: '' };
 }
-const botView = BOT_SPAWNS.map(s => makeBot(s.type));
+
+const botView = [];
+function viewFor(i, type) {                                             // bots can join mid-mission, so their looks are made on demand
+  let v = botView[i]; if (v && v.type === type) return v;
+  if (v) world.remove(v.g); v = botView[i] = makeBot(type); v.type = type; return v;
+}
+
+/* ---------- levels: walls, floors and furniture, with lamp light baked in ---------- */
+const DEFAULT_COLORS = [0x8f9bc4, 0x7683b0, 0x3d4a86, 0x5a69ad, 0xf0a94e, 0x9aa8dc];
+const TOYS = [0xe8574f, 0xf2b63c, 0x4fb38a, 0x5b8df0, 0xd77bd0];
+const CHUNK = 8;                                                        // meters per mesh: only the ones in view get drawn
+const lightMemo = new Map();
+function lightAt(x, y, z, n) {
+  const key = x.toFixed(2) + y.toFixed(2) + z.toFixed(2) + n; let c = lightMemo.get(key); if (c) return c;
+  const out = z < 4 && level.zones.length && level.zones[0].outdoors;
+  c = out ? [0.36, 0.43, 0.7] : [0.24, 0.29, 0.48];                      // moonlit blue everywhere, brighter outside
+  const px = x + n[0] * 0.06, py = Math.min(y + n[1] * 0.06, 3.1), pz = z + n[2] * 0.06;
+  for (const l of level.lamps) {
+    const dx = l[0] - px, dy = 3 - py, dz = l[1] - pz, d = Math.hypot(dx, dy, dz);
+    if (d > 9) continue;
+    const f = Math.max(0, (dx * n[0] + dy * n[1] + dz * n[2]) / d) * 0.8 + 0.2, k = f * 3.4 / (2.2 + d * d * 0.5) * (canSee(px, py, pz, l[0], 3, l[1]) ? 1 : 0.16);
+    c[0] += k * 1.0; c[1] += k * 0.72; c[2] += k * 0.38;
+  }
+  const low = y < 0.4 && !n[1] ? 0.72 + y * 0.7 : 1; c = c.map(q => q * low);   // soft dark line where walls meet the floor
+  lightMemo.set(key, c); return c;
+}
+function buildLevel() {
+  const shapes = new Map();
+  const chunk = (x, z) => { const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK); if (!shapes.has(k)) shapes.set(k, new Shape()); return shapes.get(k); };
+  const lit = (q, n, k) => { const l = lightAt(q[0], q[1], q[2], n); return [Math.min(1, k[0] * l[0]), Math.min(1, k[1] * l[1]), Math.min(1, k[2] * l[2])]; };
+  const face = (a, b, c, d, n, col) => { const k = hex(col); chunk((a[0] + c[0]) / 2, (a[2] + c[2]) / 2).quad(a, b, c, d, lit(a, n, k), lit(b, n, k), lit(c, n, k), lit(d, n, k)); };
+  // round things (bears, lamps, machine parts) use one lamp-light value for the spot they stand on
+  const prop = (x, z, geo, m, col) => { const l = lightAt(x, 1.2, z, [0, 1, 0]), t = toy(col); chunk(x, z).add(geo, m, (v, n) => t(v, n).map((q, i) => Math.min(1, q * Math.min(1.25, l[i] + 0.25)))); };
+  const zoneColors = (x, z) => { const q = zoneAt(x, z); return q ? q.colors : DEFAULT_COLORS; };
+  const isOut = (x, z) => { const q = zoneAt(x, z); return !!(q && q.outdoors); };
+
+  // floor in half-meter tiles, so lamp pools look round; ceiling in big ones
+  for (let z = 1; z < MAP_H - 1; z += 0.5) for (let x = 1; x < MAP_W - 1; x += 0.5) {
+    const c = cellAt(Math.floor(x), Math.floor(z)); if (c in TALL && c !== 'T' && c !== 'K' && c !== 'X' && c !== 'B') continue;
+    const k = zoneColors(x + 0.25, z + 0.25);
+    face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], c === 'T' ? 0xf2b63c : (Math.floor(x) + Math.floor(z)) % 2 ? k[0] : k[1]);
+  }
+  for (let z = 1; z < MAP_H - 1; z++) for (let x = 1; x < MAP_W - 1; x++) {
+    const c = level.map[z][x]; if (c === '#' || isOut(x + 0.5, z + 0.5)) continue;
+    const y = c === 'T' ? TUNNEL_H : ROOM_H; face([x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1], [0, -1, 0], c === 'T' ? 0x5b8df0 : 0x4a5688);
+  }
+  // sides of every block that touch open floor
+  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
+    const c = level.map[z][x], h = TALL[c]; if (!h || c === 'K' || c === 'X' || c === 'B') continue;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (x + dx < 0 || z + dz < 0 || x + dx >= MAP_W || z + dz >= MAP_H) continue;
+      const oc = level.map[z + dz][x + dx], n = [dx, 0, dz], fx = dx ? x + (dx > 0 ? 1 : 0) : 0, fz = dz ? z + (dz > 0 ? 1 : 0) : 0;
+      let o = oc === 'K' || oc === 'X' || oc === 'B' ? 0 : TALL[oc] || 0, base = 0;
+      if (c === '#' && oc === 'T') o = 0;                               // tunnel walls
+      if (c === 'T') { if (oc === '#' || oc === 'T') continue; base = TUNNEL_H; }
+      if (o >= h) continue;
+      // the two ends of this side, in the order that faces outward
+      const e = dx > 0 ? [[fx, z + 1], [fx, z]] : dx < 0 ? [[fx, z], [fx, z + 1]] : dz > 0 ? [[x, fz], [x + 1, fz]] : [[x + 1, fz], [x, fz]];
+      const strip = (y0, y1, col, u0 = 0, u1 = 1, out = 0) => {
+        y0 = Math.max(y0, base); if (y1 <= y0) return;
+        const P = (u, y) => [lerp(e[0][0], e[1][0], u) + dx * out, y, lerp(e[0][1], e[1][1], u) + dz * out];
+        face(P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1), n, col);
+      };
+      if (c === '#' && oc === 'T') strip(0, TUNNEL_H, (x + z) % 2 ? 0xe8574f : 0x4fb38a);
+      else if (c === '#' || c === 'T') {
+        const k = zoneColors(x + 0.5 + dx * 0.6, z + 0.5 + dz * 0.6);
+        strip(0, 0.4, k[2]); strip(0.4, 1.1, k[3]); strip(1.1, 1.2, k[4]); strip(1.2, 2.2, k[5]); strip(2.2, 3.2, k[5]);
+        if (c === 'T') { strip(TUNNEL_H, TUNNEL_H + 0.16, 0xffd45e, 0, 1, 0.03); }
+      } else if (c === 'C') { strip(0, 1, 0xa9713d); strip(0.06, 0.16, 0xe0a565, 0, 1, 0.012); strip(0.84, 0.94, 0xe0a565, 0, 1, 0.012); strip(0.16, 0.84, 0xe0a565, 0.04, 0.14, 0.012); strip(0.16, 0.84, 0xe0a565, 0.86, 0.96, 0.012); }
+      else if (c === 'D') { strip(0, 1, x % 2 ? 0x3fa79a : 0x47b5a7); strip(0.88, 1, 0xffd45e, 0, 1, 0.02); strip(0, 0.12, 0x2f3a72, 0, 1, 0.012); }
+      else if (c === 'W') { strip(0, 0.95, 0x2b3264); strip(0.8, 0.95, 0xc98d50, 0, 1, 0.03); strip(0, 0.8, 0x9a6636, 0.04, 0.14, 0.01); strip(0, 0.8, 0x9a6636, 0.86, 0.96, 0.01); }
+      else if (c === 'G') { strip(0, 1.9, 0x343d78); strip(0.15, 0.3, 0xffc15e, 0, 1, 0.015); strip(1.6, 1.75, 0xffc15e, 0, 1, 0.015); strip(0.45, 1.45, 0x232a5c, 0.12, 0.88, 0.015); }
+      else {
+        strip(0, h, 0x39427a);
+        for (let k = 0; k < 3; k++) {                                    // toy boxes on three shelves
+          const y = 0.12 + k * 0.7; strip(y - 0.09, y, 0xd8c7a0, 0, 1, 0.02);
+          for (let j = 0; j < 3; j++) { const r = (x * 7 + z * 13 + k * 5 + j * 3 + (dx + 2) * 2 + dz) % 11; strip(y, y + 0.28 + (r % 4) * 0.07, TOYS[r % 5], 0.06 + j * 0.31, 0.06 + j * 0.31 + 0.26, 0.015); }
+        }
+      }
+    }
+    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598 }[c] || 0x59639c);
+    // a few loose things on tables, picked by position so they're always the same
+    const r = (x * 5 + z * 3) % 7, cx = x + 0.5, cz = z + 0.5;
+    if (c === 'W' && r < 5) { prop(cx - 0.2, cz, box(0.22, 0.16, 0.22), at(cx - 0.2, 1.03, cz, 0, r), TOYS[r]); if (r % 2) prop(cx + 0.22, cz, ball(0.1, 8), at(cx + 0.22, 1.05, cz + 0.1), TOYS[(r + 2) % 5]); }
+    if (c === 'D' && x % 5 === 1) { prop(cx, cz, box(0.42, 0.26, 0.36), at(cx, 1.13, cz), 0xe8574f); prop(cx, cz, box(0.36, 0.2, 0.05), at(cx, 1.36, cz + 0.05, 0.3), 0x9ff0e0); }
+    if (c === 'C' && r === 2) { prop(cx, cz, ball(0.2, 10), at(cx, 1.2, cz), TOYS[(x + z) % 5]); }
+  }
+  // giant stuffed bears
+  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) if (level.map[z][x] === 'B') {
+    const cx = x + 0.5, cz = z + 0.5, fur = 0xd79a5e, soft = 0xf5d9ae, P = (r, dx, y, dz, col, n = 12) => prop(cx, cz, ball(r, n), at(cx + dx, y, cz + dz), col);
+    P(0.52, 0, 0.6, 0, fur, 16); P(0.36, 0, 0.6, -0.24, soft, 14); P(0.4, 0, 1.42, 0, fur, 16); P(0.17, 0, 1.34, -0.32, soft); P(0.06, 0, 1.4, -0.48, 0x2a2140, 8);
+    for (const q of [-1, 1]) { P(0.14, q * 0.3, 1.76, 0, fur, 10); P(0.05, q * 0.15, 1.52, -0.36, 0x2a2140, 8); P(0.2, q * 0.36, 0.2, -0.34, fur, 10); P(0.17, q * 0.5, 0.78, -0.16, fur, 10); }
+    prop(cx, cz, box(0.3, 0.12, 0.08), at(cx, 1.05, cz - 0.4), 0xe8574f);
+  }
+  // hanging lamps indoors, wall lights in the alley
+  for (const l of level.lamps) {
+    const s = chunk(l[0], l[1]);
+    if (isOut(l[0], l[1])) { s.add(box(0.3, 0.16, 0.5), at(l[0], 2.9, 3.72), () => hex(0x23305f)); s.add(box(0.24, 0.05, 0.42), at(l[0], 2.8, 3.68), () => hex(0xffe2a6)); continue; }
+    s.add(drum(0.12, 0.36, 0.2), at(l[0], 3.02, l[1]), () => hex(0x23305f)); s.add(drum(0.3, 0.3, 0.02), at(l[0], 2.91, l[1]), () => hex(0xffe2a6));
+  }
+  // tall windows with a night sky; side 0 faces down the map, 1 faces right, 2 faces up
+  const sky = v => v > 2.2 ? hex(0x3f62c4) : hex(0x6f93ea);
+  for (const [x, z, side] of level.windows) for (const [a, b] of [[-0.62, -0.03], [0.03, 0.62]]) for (const [y0, y1] of [[1.35, 1.95], [2.0, 2.7]]) {
+    const P = (u, y) => side === 1 ? [x, y, z - u] : [side === 2 ? x - u : x + u, y, z], c0 = sky(y0), c1 = sky(y1);
+    chunk(x, z).quad(P(a, y0), P(b, y0), P(b, y1), P(a, y1), c0, c0, c1, c1);
+  }
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  for (const s of shapes.values()) { const m = s.mesh(); m.material = mat; g.add(m); }
+  // stars and a moon over the alley
+  if (level.zones.length && level.zones[0].outdoors) {
+    const st = new Shape(); for (let i = 0; i < 46; i++) { const a = i * 2.4, y = 9 + (i * 7) % 16, r = 26, q = 0.07 + (i % 3) * 0.04; st.add(box(q, q, q), at(MAP_W / 2 + Math.cos(a) * r, y, 2 + Math.sin(a) * r), () => hex(0xdfe8ff)); }
+    st.add(ball(1.5, 18), at(MAP_W - 1, 13, -20), () => hex(0xfff0c4)); const m = st.mesh(); m.material = mat; m.frustumCulled = false; g.add(m);
+  }
+  for (const q of level.signs) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.w * 0.25), new THREE.MeshBasicMaterial({ map: signPicture(q.t, q.col), transparent: true }));
+    m.position.set(q.x, q.y, q.z); m.rotation.y = q.face + Math.PI; g.add(m);
+  }
+  lightMemo.clear(); g.userData.mat = mat; return g;
+}
+
+/* ---------- mission things that move or change: doors, key, vest, bell, charger, exit ---------- */
+const mix = (list, col) => { const s = new Shape(); for (const [g, m, c] of list) s.add(g, m, toy(c || col)); return s.mesh(); };
+function buildProps() {
+  const g = new THREE.Group(), L = level, p = { g, doors: [] }; if (!L.jobs) return p;
+  const H = Math.PI / 2;
+  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
+    const c = L.map[z][x]; if (c !== 'K' && c !== 'X') continue;
+    const across = L.map[z][x - 1] === '#' && L.map[z][x + 1] === '#';    // does the wall run left to right here?
+    const col = c === 'K' ? 0xe07a4f : 0x4f7be0, m = mix([[box(1, 3.2, 0.24), at(0, 1.6, 0), col], [box(0.8, 1.1, 0.28), at(0, 2.1, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [box(0.8, 0.9, 0.28), at(0, 0.75, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [ball(0.1), at(0.33, 1.3, 0.15), 0xffd45e], [ball(0.1), at(0.33, 1.3, -0.15), 0xffd45e]]);
+    m.position.set(x + 0.5, 0, z + 0.5); if (!across) m.rotation.y = H; g.add(m); p.doors.push({ m, letter: c, x: x + 0.5, z: z + 0.5, across, u: 0 });
+  }
+  const glow = (col, size) => { const s = new THREE.Sprite(glowMat(col)); s.scale.set(size, size, 1); return s; };
+  p.key = new THREE.Group(); p.key.add(mix([[new THREE.TorusGeometry(0.13, 0.045, 8, 16), at(0, 0.16, 0), 0xffd45e], [box(0.07, 0.34, 0.06), at(0, -0.14, 0), 0xffd45e], [box(0.14, 0.06, 0.06), at(0.08, -0.27, 0), 0xffd45e], [box(0.11, 0.06, 0.06), at(0.07, -0.15, 0), 0xffd45e]]), glow(0xffb84a, 1));
+  p.key.position.set(...L.key);
+  p.vest = new THREE.Group(); p.vest.add(mix([[box(0.42, 0.44, 0.18), at(0, 0, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(-0.15, 0.3, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(0.15, 0.3, 0), 0x5b8df0], [box(0.44, 0.08, 0.2), at(0, -0.1, 0), 0xffd45e]]), glow(0x5b8df0, 1.1));
+  p.vest.position.set(...L.vest);
+  // charging station: a glowing core on top and coils on the front
+  p.core = new THREE.Mesh(drum(0.34, 0.42, 0.7, 16), new THREE.MeshBasicMaterial({ color: 0x66ffe0 })); p.core.position.set(L.station[0], 2.25, L.station[1]);
+  p.coreGlow = glow(0x59ffd0, 2.6); p.coreGlow.position.copy(p.core.position); p.lever = mix([[box(0.12, 0.44, 0.12), at(0, 0.2, 0), 0xf4f6ff], [ball(0.12), at(0, 0.45, 0), 0xe8574f]]);
+  p.lever.position.set(L.station[0], 0.85, L.station[1] + 1.1);
+  p.bell = new THREE.Group(); p.bell.add(mix([[box(0.5, 0.6, 0.1), at(0, 0, 0), 0x343d78], [ball(0.17, 14), at(0, 0.06, 0.1), 0xe8574f], [box(0.2, 0.09, 0.1), at(0, -0.2, 0.05), 0xffd45e]])); p.bellGlow = glow(0xff7a5c, 1.15); p.bell.add(p.bellGlow); p.bellGlow.position.set(0, 0.06, 0.25);
+  p.bell.position.set(...L.bell);
+  p.pad = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc15e })); p.pad.rotation.x = -H; p.pad.position.set(L.pad[0], 0.02, L.pad[1]);
+  // the way out: the agent's scooter by a glowing ring
+  p.exit = new THREE.Mesh(new THREE.RingGeometry(L.exit[2] - 0.16, L.exit[2], 32), new THREE.MeshBasicMaterial({ color: 0x66ffd6 })); p.exit.rotation.x = -H; p.exit.position.set(L.exit[0], 0.02, L.exit[1]);
+  const sc = mix([[drum(0.2, 0.2, 0.09), at(-0.45, 0.2, 0, H), 0x2a3158], [drum(0.2, 0.2, 0.09), at(0.45, 0.2, 0, H), 0x2a3158], [box(0.8, 0.1, 0.24), at(0, 0.27, 0), 0x3fb7a4], [box(0.4, 0.34, 0.24), at(0.36, 0.5, 0), 0x3fb7a4], [box(0.44, 0.09, 0.26), at(0.36, 0.71, 0), 0xf0c49c], [box(0.08, 0.8, 0.1), at(-0.42, 0.62, 0, 0, 0, -0.16), 0x3fb7a4], [box(0.07, 0.07, 0.6), at(-0.36, 1.04, 0), 0x2a3158], [ball(0.1), at(-0.52, 0.88, 0), 0xffe2a6]]);
+  sc.position.set(L.exit[0] + 1.3, 0, L.exit[1] - 0.9); g.add(p.key, p.vest, p.core, p.coreGlow, p.lever, p.bell, p.pad, p.exit, sc);
+  return p;
+}
+function drawProps(dt) {
+  const p = props; if (!level.jobs) return;
+  const t = clock;
+  p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05;
+  p.vest.visible = !mission.vest; p.vest.rotation.y = t * 1.4;
+  p.coreGlow.visible = !mission.power; p.core.material.color.setHex(mission.power ? 0x2b3568 : 0x66ffe0); p.coreGlow.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.5); p.pad.material.color.setHex(mission.power ? 0x3a4a86 : 0xffc15e);
+  p.lever.rotation.x += ((mission.power ? 2.2 : 0.3) - p.lever.rotation.x) * ease(8, dt);
+  p.bellGlow.visible = mission.bell > 0; p.bellGlow.material.opacity = 0.4 + 0.3 * Math.sin(t * 6);   // about one soft pulse a second
+  p.exit.visible = mission.power; p.exit.scale.setScalar(1 + 0.04 * Math.sin(t * 3));
+  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }
+}
+
+/* ---------- show a level; each one is built once and kept ---------- */
+const built = {}; let room = null, props = null, clock = 0;
+function showLevel(id) {
+  if (room) world.remove(room, props.g);
+  setLevel(id); if (!built[id]) built[id] = { room: buildLevel(), props: buildProps() };
+  room = built[id].room; props = built[id].props; world.add(room, props.g); room.userData.mat.color.setHex(0xffffff);
+}
 
 /* ---------- laser pulses, sparks and static balls, all reused ---------- */
 const beamGeo = box(1, 1, 1); beamGeo.translate(0, 0, -0.5);
@@ -178,9 +288,11 @@ function draw(dt) {
   cam.fov += (f - cam.fov) * ease(16, dt); cam.updateProjectionMatrix();
   cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
 
+  clock += dt; drawProps(dt);
+  for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
   bots.forEach((b, i) => {
-    const v = botView[i], asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
-    v.g.position.set(b.x, 0, b.z); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
+    const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
+    v.g.position.set(b.x, 0, b.z); v.g.visible = true; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
     const mood = b.mood === 'search' ? 'curious' : b.mood;
     if (v.mood !== mood) {
@@ -197,6 +309,8 @@ function draw(dt) {
   // the gadget sways a little with steps and turns, and hops when it pulses
   kick = Math.max(0, kick - dt * 6); const v = Math.hypot(me.vx, me.vz) / 4.2; sway += v * dt * 9;
   bobX = Math.sin(sway) * 0.008 * v; bobY = -Math.abs(Math.cos(sway)) * 0.011 * v;
+  // when the store is saved, its lights go down for the night
+  if (room) { const w = state === 'won' && level.jobs ? 0.38 : 1, c = room.userData.mat.color; const q = c.r + (w - c.r) * ease(2.2, dt); c.setRGB(q, q, lerp(1, q, 0.8)); }
   const hand = save.lefty ? -1 : 1, narrow = Math.min(1, W / H), in_ = inp.aim ? 0.35 : 1;
   gadget.position.set(hand * (0.23 * in_ * (0.5 + 0.5 * narrow)) + bobX, (inp.aim ? -0.25 : -0.2) + bobY + kick * 0.01, -0.62 + kick * 0.04); gadget.scale.set(hand * 0.62, 0.62, 0.62);
   gadget.rotation.set(0.07 + kick * 0.08, hand * 0.1 * in_, 0);

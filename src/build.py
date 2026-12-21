@@ -7,7 +7,7 @@ import pathlib
 
 SRC = pathlib.Path(__file__).resolve().parent
 OUT = SRC.parent / "dist" / "operation-bot-nap.html"
-PARTS = ["g1_core.js", "g2_input.js", "g3_play.js", "g4_scene.js", "g5_game.js"]
+PARTS = ["g1_core.js", "g1_levels.js", "g2_input.js", "g3_play.js", "g4_scene.js", "g5_game.js"]
 
 
 def read(name):
