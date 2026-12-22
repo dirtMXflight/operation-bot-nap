@@ -30,7 +30,7 @@ const prefersTouch = () => {
 };
 let touchOn = false;
 function setTouchUi(on) {
-  touchOn = on; document.body.classList.toggle('touch', on);
+  touchOn = on; document.body.classList.toggle('thumbs', on);
   if (on) inp.src = 'touch'; else { if (inp.src === 'touch') inp.src = 'keys'; touchReset(); }
 }
 function applyCtl() { setTouchUi(save.ctl === 'touch' || (save.ctl === 'auto' && prefersTouch())); document.body.classList.toggle('lefty', save.lefty); }

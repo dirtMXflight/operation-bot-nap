@@ -35,7 +35,20 @@
     <p id="lead"></p>
     <div id="diffs"><div id="levelRow" class="pick" role="radiogroup" aria-label="Mission"></div><div id="diffRow" class="pick" role="radiogroup" aria-label="Difficulty"></div><p id="diffSay"></p></div>
     <div id="jobsBox"><h2>Your jobs</h2><ul id="jobsList" class="jobs"></ul></div>
-    <div class="acts"><button id="go">Start</button><button id="second" class="quiet">Start over</button><button id="home" class="quiet">Menu</button></div>
+    <div class="acts"><button id="start">Start</button><button id="second" class="quiet">Start over</button><button id="home" class="quiet">Menu</button></div>
+    <p id="rOnline" hidden></p>
+    <button id="lbWon" class="rbtn" type="button" hidden>See the leaderboard</button>
+    <div id="updBanner" hidden>A newer version of the game is out. <button class="rbtn gold" id="updBtn" data-tip="Load the newest version of the game" type="button">Refresh</button></div>
+    <div id="onlineRow">
+      <div class="rowline">
+        <select id="riderSel" data-tip="Pick who is playing. Each agent has their own times" aria-label="Agent name"></select>
+        <button class="rbtn" id="lbBtn" data-tip="See the fastest agents on the Everyone board and your special boards" type="button">Leaderboard</button>
+        <button class="rbtn" id="olBtn" data-tip="Your agent name, boards, devices and recovery code" type="button">My agent</button>
+        <button class="rbtn" id="riderNew" data-tip="Add another agent on this device" type="button">New agent</button>
+        <button class="rbtn" id="shareBtn" data-tip="Send a friend a link to the game" type="button">Share game</button>
+      </div>
+      <p id="olStatus" class="small"></p>
+    </div>
     <div id="results"></div>
     <div id="help">
       <div id="helpTouch">
@@ -58,7 +71,72 @@
       <label class="chk"><input id="sMute" type="checkbox"> Sound</label>
       <label class="chk"><input id="sMusic" type="checkbox"> Music</label>
     </details>
-    <p id="news"><b>New in v0.5:</b> save the Ice Cream Shop! Plus two new laser settings, a wind-up mouse, and a toy robot to rescue on Special Forces.</p>
-    <p id="verMenu"></p>
+    <p id="news"><b id="newsV"></b> <span id="newsT"></span></p>
+    <p id="foot2"><span id="verMenu"></span><button class="vbtn" id="privBtn" data-tip="What the game saves, and what it never asks for" type="button">Privacy</button><a class="vbtn" id="moreGames" href="https://dirtmxflight.github.io/" data-tip="See all our games on Launch Pad">More games</a></p>
+  </div>
+</div>
+
+<!-- online screens, filled in by the shared online layer -->
+<div class="overlay" id="online" hidden>
+  <div class="sheet">
+    <h2 id="olTitle">My agent</h2>
+    <div id="olBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="board" hidden>
+  <div class="sheet wide">
+    <h2>Leaderboard</h2>
+    <div class="lbtabs" role="radiogroup" aria-label="Controls">
+      <button class="lbtab" data-c="keys" data-tip="Times set with a keyboard, mouse or trackpad" role="radio" type="button">Laptop</button>
+      <button class="lbtab" data-c="touch" data-tip="Times set on a touch screen" role="radio" type="button">Touch</button>
+    </div>
+    <div class="rowline">
+      <select id="lbBoard" aria-label="Board" data-tip="Everyone, or one of your special boards"></select>
+    </div>
+    <div class="rowline">
+      <select id="lbMap" aria-label="Mission" data-tip="Which mission"></select>
+      <select id="lbSp" aria-label="Difficulty" data-tip="Which difficulty"></select>
+    </div>
+    <table class="lb"><tbody id="lbBody"></tbody></table>
+    <p class="small">Best mission time for each agent. Everyone is the public board; special boards are private boards you joined with a code.</p>
+    <button class="go" id="lbClose" data-tip="Close the leaderboard" type="button">Back</button>
+  </div>
+</div>
+
+<div class="overlay" id="share" hidden>
+  <div class="sheet">
+    <h2 id="shTitle">Share</h2>
+    <textarea id="shText" rows="4" readonly aria-label="Message to share"></textarea>
+    <a class="go" id="shSms" href="sms:" data-tip="Open your Messages app with this text">Text message</a>
+    <button class="go ghost" id="shCopy" data-tip="Copy the message so you can paste it anywhere" type="button">Copy</button>
+    <p class="small" id="shMsg"></p>
+    <button class="go ghost" id="shClose" data-tip="Close this box" type="button">Done</button>
+  </div>
+</div>
+
+<div class="overlay" id="privacy" hidden>
+  <div class="sheet">
+    <h2>What we store</h2>
+    <p><b>Your agent name</b> is made from fun words you pick, so it never gives away who you are. It's the same name in Sky Spangled and Dust Devil MX. It's on the public <b>Everyone</b> leaderboard, which anyone who plays can see, and on any special board you join with a code.</p>
+    <p><b>Stored online:</b> the agent name, best mission times with the mission, difficulty and whether you used a touch screen, the date of each time, and the boards you joined. Each device gets a random sign-in number so it can change only its own agent.</p>
+    <p><b>We never ask for or store</b> real names, email, phone numbers, contacts, photos, locations or ages. There is no chat and no way to message other players. Sharing uses your own Messages app; the game never sees who you send to.</p>
+    <p>The game uses the random device number only to run the leaderboards, never to contact anyone or for ads. The moderator can delete any agent. You can delete yours anytime under My agent. Agents not seen for 12 months get removed. Offline, times and settings stay on your device.</p>
+    <p class="small">Like any website, the web host (GitHub) and database (Google Firebase) log internet addresses for security. Other players can't see them.</p>
+    <button class="go" id="privClose" data-tip="Close this box" type="button">Got it</button>
+  </div>
+</div>
+
+<div class="overlay" id="admin" hidden>
+  <div class="sheet wide">
+    <h2>Moderator</h2>
+    <div class="rowline"><input id="admEmail" type="email" placeholder="Moderator email" autocomplete="username" aria-label="Moderator email"><input id="admPass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><button class="rbtn" id="admSign" data-tip="Sign in with the moderator email and password" type="button">Sign in</button></div>
+    <p class="small" id="admBoardNow"></p>
+    <div class="rowline"><button class="rbtn" id="admPub" data-tip="Manage the public Everyone board" type="button">Everyone board</button><input id="admFam" type="text" placeholder="Special board code" autocomplete="off" aria-label="Special board code"><button class="rbtn" id="admUse" data-tip="Manage the special board that uses this code (or get ready to create it)" type="button">Use code</button></div>
+    <div class="rowline"><input id="admName" type="text" maxlength="40" placeholder="New board name, like Lake Street Racers" aria-label="Board name"><button class="rbtn" id="admCreate" data-tip="Create a new special board for the code above" type="button">Create board</button></div>
+    <div class="rowline"><button class="rbtn" id="admPilots" data-tip="List the agents on this board, reset codes or delete agents" type="button">Agents</button><select id="admColl" aria-label="Leaderboard"></select><button class="rbtn" id="admTimes" data-tip="List the times on the leaderboard picked to the left" type="button">Times</button></div>
+    <div class="rowline"><input id="admMinV" type="number" min="0" placeholder="Minimum Bot Nap version, like 1" aria-label="Minimum version"><button class="rbtn" id="admMin" data-tip="Older copies of Operation Bot Nap will show a Refresh banner" type="button">Set</button></div>
+    <div class="rowline"><button class="rbtn" id="admClean" data-tip="Remove agents not seen in 12 months, leftovers and old challenges, in every game" type="button">Clean up old data</button><button class="rbtn gold" id="admTest" data-tip="Try to break the database rules like a stranger or cheater would, and report what held" type="button">Run security self-test</button><button class="rbtn" id="admExit" data-tip="Leave the moderator page" type="button">Exit</button></div>
+    <div id="admOut" class="admout"></div>
   </div>
 </div>
