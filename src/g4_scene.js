@@ -53,7 +53,7 @@ const shadeTex = picture(64, 64, g => { const r = g.createRadialGradient(32, 32,
 const glowMat = col => new THREE.SpriteMaterial({ map: glowTex, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 
 /* ---------- bots: wheels, a screen and an antenna, so never mistaken for people ---------- */
-const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0] };
+const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f] };
 const pictures = [];                                                     // signs with words: drawn again once the font has loaded
 function signPicture(text, col) {
   const paint = g => { g.clearRect(0, 0, 512, 128); g.fillStyle = 'rgba(16,24,66,.92)'; g.fillRect(4, 8, 504, 112); g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 12, 496, 104); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '74px Anton, Impact, sans-serif'; g.fillText(text, 256, 68, 470); };
@@ -63,14 +63,15 @@ function signPicture(text, col) {
 const SCREEN = new THREE.PlaneGeometry(0.46, 0.29), BUTTON = ball(0.1), SHADE = new THREE.PlaneGeometry(1.3, 1.3);
 function makeBot(type) {
   const [main, trim] = BOT_LOOK[type], s = new Shape(), g = new THREE.Group(), body = new THREE.Group();
-  for (const x of [-0.33, 0.33]) s.add(drum(0.19, 0.19, 0.12), at(x, 0.19, 0.03, 0, 0, Math.PI / 2), toy(0x2a3158)).add(drum(0.08, 0.08, 0.14, 8), at(x, 0.19, 0.03, 0, 0, Math.PI / 2), toy(trim));
-  s.add(ball(0.09), at(0, 0.09, 0.3), toy(0x2a3158));
+  if (type === 'roller') s.add(ball(0.36, 16), at(0, 0.36, 0), toy(0x43326b)).add(drum(0.365, 0.365, 0.12, 18), at(0, 0.36, 0, 0, 0, Math.PI / 2), toy(trim));   // rides on one big ball
+  else for (const x of [-0.33, 0.33]) s.add(drum(0.19, 0.19, 0.12), at(x, 0.19, 0.03, 0, 0, Math.PI / 2), toy(0x2a3158)).add(drum(0.08, 0.08, 0.14, 8), at(x, 0.19, 0.03, 0, 0, Math.PI / 2), toy(trim));
+  if (type !== 'roller') s.add(ball(0.09), at(0, 0.09, 0.3), toy(0x2a3158));
   s.add(drum(0.36, 0.31, 0.5, 18), at(0, 0.47, 0), toy(main)).add(drum(0.38, 0.38, 0.07, 18), at(0, 0.74, 0), toy(trim));
   s.add(box(0.62, 0.46, 0.46), at(0, 1.02, 0), toy(main)).add(box(0.54, 0.37, 0.04), at(0, 1.02, -0.235), toy(0x1a2350));
   s.add(drum(0.05, 0.08, 0.1, 8), at(-0.35, 1.02, 0, 0, 0, Math.PI / 2), toy(trim)).add(drum(0.05, 0.08, 0.1, 8), at(0.35, 1.02, 0, 0, 0, -Math.PI / 2), toy(trim));
   s.add(drum(0.025, 0.04, 0.2, 8), at(0, 1.34, 0), toy(0xc9d3f2)).add(drum(0.11, 0.13, 0.05, 12), at(0, 1.43, 0), toy(0x2a3158));
   if (type === 'sweeper') { s.add(drum(0.09, 0.09, 0.72, 10), at(0, 0.1, -0.4, 0, 0, Math.PI / 2), toy(trim)); for (const x of [-0.3, 0.3]) s.add(box(0.05, 0.06, 0.24), at(x, 0.18, -0.3), toy(0x2a3158)); }
-  else s.add(drum(0.1, 0.1, 0.16, 12), at(0, 0.95 - 0.42, -0.36, Math.PI / 2), toy(0xe9f2ff)).add(drum(0.3, 0.34, 0.06, 18), at(0, 1.27, 0), toy(trim));
+  else if (type === 'lookout') s.add(drum(0.1, 0.1, 0.16, 12), at(0, 0.95 - 0.42, -0.36, Math.PI / 2), toy(0xe9f2ff)).add(drum(0.3, 0.34, 0.06, 18), at(0, 1.27, 0), toy(trim));
   const mesh = s.mesh(), screen = new THREE.Mesh(SCREEN, new THREE.MeshBasicMaterial({ map: faceTex.patrol })), button = new THREE.Mesh(BUTTON, new THREE.MeshBasicMaterial({ color: 0x66ffe0 }));
   screen.position.set(0, 1.02, -0.262); screen.rotation.y = Math.PI; button.position.set(0, BUTTON_Y, 0);
   const shade = new THREE.Mesh(SHADE, new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.012;
@@ -92,7 +93,7 @@ const CHUNK = 8;                                                        // meter
 const lightMemo = new Map();
 function lightAt(x, y, z, n) {
   const key = x.toFixed(2) + y.toFixed(2) + z.toFixed(2) + n; let c = lightMemo.get(key); if (c) return c;
-  const out = z < 4 && level.zones.length && level.zones[0].outdoors;
+  const zn = zoneAt(x + n[0] * 0.1, z + n[2] * 0.1), out = !!(zn && zn.outdoors);
   c = out ? [0.36, 0.43, 0.7] : [0.24, 0.29, 0.48];                      // moonlit blue everywhere, brighter outside
   const px = x + n[0] * 0.06, py = Math.min(y + n[1] * 0.06, 3.1), pz = z + n[2] * 0.06;
   for (const l of level.lamps) {
@@ -116,7 +117,7 @@ function buildLevel() {
 
   // floor in half-meter tiles, so lamp pools look round; ceiling in big ones
   for (let z = 1; z < MAP_H - 1; z += 0.5) for (let x = 1; x < MAP_W - 1; x += 0.5) {
-    const c = cellAt(Math.floor(x), Math.floor(z)); if (c in TALL && c !== 'T' && c !== 'K' && c !== 'X' && c !== 'B') continue;
+    const c = cellAt(Math.floor(x), Math.floor(z)); if (c in TALL && c !== 'T' && c !== 'K' && c !== 'X' && c !== 'B' && c !== 'N') continue;
     const k = zoneColors(x + 0.25, z + 0.25);
     face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], c === 'T' ? 0xf2b63c : (Math.floor(x) + Math.floor(z)) % 2 ? k[0] : k[1]);
   }
@@ -126,11 +127,11 @@ function buildLevel() {
   }
   // sides of every block that touch open floor
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
-    const c = level.map[z][x], h = TALL[c]; if (!h || c === 'K' || c === 'X' || c === 'B') continue;
+    const c = level.map[z][x], h = TALL[c]; if (!h || 'KXBN'.includes(c)) continue;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (x + dx < 0 || z + dz < 0 || x + dx >= MAP_W || z + dz >= MAP_H) continue;
       const oc = level.map[z + dz][x + dx], n = [dx, 0, dz], fx = dx ? x + (dx > 0 ? 1 : 0) : 0, fz = dz ? z + (dz > 0 ? 1 : 0) : 0;
-      let o = oc === 'K' || oc === 'X' || oc === 'B' ? 0 : TALL[oc] || 0, base = 0;
+      let o = 'KXBN'.includes(oc) ? 0 : TALL[oc] || 0, base = 0;
       if (c === '#' && oc === 'T') o = 0;                               // tunnel walls
       if (c === 'T') { if (oc === '#' || oc === 'T') continue; base = TUNNEL_H; }
       if (o >= h) continue;
@@ -147,8 +148,14 @@ function buildLevel() {
         strip(0, 0.4, k[2]); strip(0.4, 1.1, k[3]); strip(1.1, 1.2, k[4]); strip(1.2, 2.2, k[5]); strip(2.2, 3.2, k[5]);
         if (c === 'T') { strip(TUNNEL_H, TUNNEL_H + 0.16, 0xffd45e, 0, 1, 0.03); }
       } else if (c === 'C') { strip(0, 1, 0xa9713d); strip(0.06, 0.16, 0xe0a565, 0, 1, 0.012); strip(0.84, 0.94, 0xe0a565, 0, 1, 0.012); strip(0.16, 0.84, 0xe0a565, 0.04, 0.14, 0.012); strip(0.16, 0.84, 0xe0a565, 0.86, 0.96, 0.012); }
-      else if (c === 'D') { strip(0, 1, x % 2 ? 0x3fa79a : 0x47b5a7); strip(0.88, 1, 0xffd45e, 0, 1, 0.02); strip(0, 0.12, 0x2f3a72, 0, 1, 0.012); }
+      else if (c === 'D') { strip(0, 1, level.book ? (x % 2 ? 0xe58aa4 : 0xf4b6c6) : x % 2 ? 0x3fa79a : 0x47b5a7); strip(0.88, 1, 0xffd45e, 0, 1, 0.02); strip(0, 0.12, 0x2f3a72, 0, 1, 0.012); }
       else if (c === 'W') { strip(0, 0.95, 0x2b3264); strip(0.8, 0.95, 0xc98d50, 0, 1, 0.03); strip(0, 0.8, 0x9a6636, 0.04, 0.14, 0.01); strip(0, 0.8, 0x9a6636, 0.86, 0.96, 0.01); }
+      else if (c === 'O') { strip(0, 0.9, 0x43326b); strip(0.74, 0.9, 0xf4fbff, 0, 1, 0.03); strip(0, 0.66, 0xe58aa4, 0.1, 0.9, 0.01); }
+      else if (c === 'H') { strip(0, 2, 0x2f7a55); for (let k = 0; k < 4; k++) strip(0.2 + k * 0.45, 0.42 + k * 0.45, k % 2 ? 0x3f9a68 : 0x358a5e, (k % 2) * 0.12, 0.88 + (k % 2) * 0.12, 0.02); }
+      else if (c === 'F') {                                              // steel racks full of ice cream tubs
+        strip(0, 2.1, 0x5f7fae);
+        for (let k = 0; k < 3; k++) { const y = 0.1 + k * 0.68; strip(y - 0.07, y, 0xe9f4ff, 0, 1, 0.02); for (let j = 0; j < 3; j++) { const r = (x * 5 + z * 11 + k * 3 + j * 7) % 5; strip(y, y + 0.36, [0xffb3cc, 0xfff0c4, 0x9be3c4, 0xc08a5a, 0xc9b2ff][r], 0.05 + j * 0.32, 0.05 + j * 0.32 + 0.26, 0.015); strip(y + 0.36, y + 0.43, 0xffffff, 0.03 + j * 0.32, 0.33 + j * 0.32, 0.02); } }
+      }
       else if (c === 'G') { strip(0, 1.9, 0x343d78); strip(0.15, 0.3, 0xffc15e, 0, 1, 0.015); strip(1.6, 1.75, 0xffc15e, 0, 1, 0.015); strip(0.45, 1.45, 0x232a5c, 0.12, 0.88, 0.015); }
       else {
         strip(0, h, 0x39427a);
@@ -158,12 +165,21 @@ function buildLevel() {
         }
       }
     }
-    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598 }[c] || 0x59639c);
+    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff }[c] || 0x59639c);
     // a few loose things on tables, picked by position so they're always the same
     const r = (x * 5 + z * 3) % 7, cx = x + 0.5, cz = z + 0.5;
     if (c === 'W' && r < 5) { prop(cx - 0.2, cz, box(0.22, 0.16, 0.22), at(cx - 0.2, 1.03, cz, 0, r), TOYS[r]); if (r % 2) prop(cx + 0.22, cz, ball(0.1, 8), at(cx + 0.22, 1.05, cz + 0.1), TOYS[(r + 2) % 5]); }
     if (c === 'D' && x % 5 === 1) { prop(cx, cz, box(0.42, 0.26, 0.36), at(cx, 1.13, cz), 0xe8574f); prop(cx, cz, box(0.36, 0.2, 0.05), at(cx, 1.36, cz + 0.05, 0.3), 0x9ff0e0); }
     if (c === 'C' && r === 2) { prop(cx, cz, ball(0.2, 10), at(cx, 1.2, cz), TOYS[(x + z) % 5]); }
+  }
+  // giant ice cream cones, and sundaes on the diner tables
+  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
+    const c = level.map[z][x], cx = x + 0.5, cz = z + 0.5;
+    if (c === 'N') {
+      prop(cx, cz, drum(0.5, 0.5, 0.16, 18), at(cx, 0.08, cz), 0x59407c); prop(cx, cz, drum(0.5, 0.12, 1.3, 16), at(cx, 0.8, cz), 0xe0a565);
+      prop(cx, cz, ball(0.52, 16), at(cx, 1.6, cz), 0xffb3cc); prop(cx, cz, ball(0.42, 16), at(cx, 2.1, cz), 0xfff0c4); prop(cx, cz, ball(0.32, 14), at(cx, 2.5, cz), 0x9be3c4); prop(cx, cz, ball(0.11, 10), at(cx, 2.84, cz), 0xe8574f);
+    }
+    if (c === 'O' && x % 2) { prop(cx, cz, drum(0.13, 0.07, 0.22, 10), at(cx, 1.01, cz), 0xcfeaff); prop(cx, cz, ball(0.13, 10), at(cx, 1.17, cz), [0xffb3cc, 0xfff0c4, 0x9be3c4][x % 3]); prop(cx, cz, ball(0.04, 6), at(cx, 1.31, cz), 0xe8574f); }
   }
   // giant stuffed bears
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) if (level.map[z][x] === 'B') {
@@ -172,24 +188,27 @@ function buildLevel() {
     for (const q of [-1, 1]) { P(0.14, q * 0.3, 1.76, 0, fur, 10); P(0.05, q * 0.15, 1.52, -0.36, 0x2a2140, 8); P(0.2, q * 0.36, 0.2, -0.34, fur, 10); P(0.17, q * 0.5, 0.78, -0.16, fur, 10); }
     prop(cx, cz, box(0.3, 0.12, 0.08), at(cx, 1.05, cz - 0.4), 0xe8574f);
   }
-  // hanging lamps indoors, wall lights in the alley
+  // hanging lamps indoors, wall lights in an alley, street lamps on a street
   for (const l of level.lamps) {
     const s = chunk(l[0], l[1]);
+    if (isOut(l[0], l[1]) && l[1] > 4) { s.add(drum(0.05, 0.08, 2.9, 8), at(l[0], 1.45, l[1]), toy(0x3a4678)); s.add(drum(0.1, 0.26, 0.16), at(l[0], 3.02, l[1]), () => hex(0x23305f)); s.add(ball(0.17), at(l[0], 2.88, l[1]), () => hex(0xffe2a6)); continue; }
     if (isOut(l[0], l[1])) { s.add(box(0.3, 0.16, 0.5), at(l[0], 2.9, 3.72), () => hex(0x23305f)); s.add(box(0.24, 0.05, 0.42), at(l[0], 2.8, 3.68), () => hex(0xffe2a6)); continue; }
     s.add(drum(0.12, 0.36, 0.2), at(l[0], 3.02, l[1]), () => hex(0x23305f)); s.add(drum(0.3, 0.3, 0.02), at(l[0], 2.91, l[1]), () => hex(0xffe2a6));
   }
   // tall windows with a night sky; side 0 faces down the map, 1 faces right, 2 faces up
   const sky = v => v > 2.2 ? hex(0x3f62c4) : hex(0x6f93ea);
   for (const [x, z, side] of level.windows) for (const [a, b] of [[-0.62, -0.03], [0.03, 0.62]]) for (const [y0, y1] of [[1.35, 1.95], [2.0, 2.7]]) {
-    const P = (u, y) => side === 1 ? [x, y, z - u] : [side === 2 ? x - u : x + u, y, z], c0 = sky(y0), c1 = sky(y1);
+    const P = (u, y) => side === 1 ? [x, y, z - u] : [side === 2 ? x - u : x + u, y, z], lamp = side === 0 && isOut(x, z), c0 = lamp ? hex(0xffb95e) : sky(y0), c1 = lamp ? hex(0xffe2a6) : sky(y1);   // from the street, shop windows glow
     chunk(x, z).quad(P(a, y0), P(b, y0), P(b, y1), P(a, y1), c0, c0, c1, c1);
   }
   const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const s of shapes.values()) { const m = s.mesh(); m.material = mat; g.add(m); }
-  // stars and a moon over the alley
-  if (level.zones.length && level.zones[0].outdoors) {
-    const st = new Shape(); for (let i = 0; i < 46; i++) { const a = i * 2.4, y = 9 + (i * 7) % 16, r = 26, q = 0.07 + (i % 3) * 0.04; st.add(box(q, q, q), at(MAP_W / 2 + Math.cos(a) * r, y, 2 + Math.sin(a) * r), () => hex(0xdfe8ff)); }
-    st.add(ball(1.5, 18), at(MAP_W - 1, 13, -20), () => hex(0xfff0c4)); const m = st.mesh(); m.material = mat; m.frustumCulled = false; g.add(m);
+  // stars and a moon over whatever is outdoors
+  const sky_ = level.zones.find(q => q.outdoors);
+  if (sky_) {
+    const oz = (sky_.at[1] + sky_.at[3]) / 2;
+    const st = new Shape(); for (let i = 0; i < 46; i++) { const a = i * 2.4, y = 9 + (i * 7) % 16, r = 26, q = 0.07 + (i % 3) * 0.04; st.add(box(q, q, q), at(MAP_W / 2 + Math.cos(a) * r, y, oz + Math.sin(a) * r), () => hex(0xdfe8ff)); }
+    st.add(ball(1.5, 18), at(MAP_W + 18, 12, oz), () => hex(0xfff0c4)); const m = st.mesh(); m.material = mat; m.frustumCulled = false; g.add(m);
   }
   for (const q of level.signs) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.w * 0.25), new THREE.MeshBasicMaterial({ map: signPicture(q.t, q.col), transparent: true }));
@@ -197,6 +216,9 @@ function buildLevel() {
   }
   lightMemo.clear(); g.userData.mat = mat; return g;
 }
+
+// what each laser setting looks like: lens and beam color, then beam width
+const LASER_LOOK = { whisper: [0x59ffd0, 1], popcorn: [0xffc94a, 0.7], prism: [0xff8ee0, 0.8] };
 
 /* ---------- mission things that move or change: doors, key, vest, bell, charger, exit ---------- */
 const mix = (list, col) => { const s = new Shape(); for (const [g, m, c] of list) s.add(g, m, toy(c || col)); return s.mesh(); };
@@ -215,26 +237,33 @@ function buildProps() {
   p.vest = new THREE.Group(); p.vest.add(mix([[box(0.42, 0.44, 0.18), at(0, 0, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(-0.15, 0.3, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(0.15, 0.3, 0), 0x5b8df0], [box(0.44, 0.08, 0.2), at(0, -0.1, 0), 0xffd45e]]), glow(0x5b8df0, 1.1));
   p.vest.position.set(...L.vest);
   // Madame Wideawake's plan: a rolled-out sheet with a moon crossed out
-  p.plan = new THREE.Group(); { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: picture(256, 192, g => { g.fillStyle = '#2f55b8'; g.fillRect(0, 0, 256, 192); g.strokeStyle = 'rgba(255,255,255,.28)'; for (let i = 16; i < 256; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(24, 92, 56, 66); g.strokeRect(96, 66, 60, 92); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(198, 54, 27, 0, 7); g.fill(); g.strokeStyle = '#ff7a5c'; g.lineWidth = 9; g.beginPath(); g.moveTo(166, 86); g.lineTo(230, 22); g.stroke(); }) })); sheet.rotation.x = -0.9; p.plan.add(sheet, glow(0x7aa5ff, 1.3)); }
+  p.plan = new THREE.Group(); if (L.book) p.plan.add(mix([[box(0.4, 0.1, 0.5), at(0, 0, 0), 0xfff0c4], [box(0.44, 0.03, 0.54), at(0, 0.06, 0), 0xe58aa4], [box(0.44, 0.03, 0.54), at(0, -0.06, 0), 0xe58aa4], [ball(0.08), at(0, 0.09, -0.04), 0xffffff], [box(0.05, 0.02, 0.2), at(0, 0.085, 0.12), 0xe0a565]]), glow(0xffb3cc, 1.3)); else { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: picture(256, 192, g => { g.fillStyle = '#2f55b8'; g.fillRect(0, 0, 256, 192); g.strokeStyle = 'rgba(255,255,255,.28)'; for (let i = 16; i < 256; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(24, 92, 56, 66); g.strokeRect(96, 66, 60, 92); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(198, 54, 27, 0, 7); g.fill(); g.strokeStyle = '#ff7a5c'; g.lineWidth = 9; g.beginPath(); g.moveTo(166, 86); g.lineTo(230, 22); g.stroke(); }) })); sheet.rotation.x = -0.9; p.plan.add(sheet, glow(0x7aa5ff, 1.3)); }
   p.plan.position.set(...L.plan); p.plan.rotation.y = Math.PI; g.add(p.plan);   // faces the way you walk up to it
   // charging station: a glowing core on top and coils on the front
+  p.mouse = mix([[ball(0.13, 12), at(0, 0.12, 0), 0xc9d3f2], [ball(0.09, 10), at(0, 0.1, -0.13), 0xc9d3f2], [ball(0.06, 8), at(-0.08, 0.24, -0.08), 0xffb3cc], [ball(0.06, 8), at(0.08, 0.24, -0.08), 0xffb3cc], [ball(0.03, 6), at(0, 0.11, -0.22), 0xe8574f], [box(0.03, 0.14, 0.03), at(0, 0.28, 0.06), 0xffd45e], [box(0.15, 0.07, 0.03), at(0, 0.36, 0.06), 0xffd45e]]);
+  if (L.robot) { p.pal = makeBot('pal'); world.remove(p.pal.g); p.pal.g.scale.setScalar(0.62); p.pal.icon.visible = false; g.add(p.pal.g); }
+  // laser settings lying around: a lens in that setting's color
+  p.gear = L.gear.map(q => { const m = new THREE.Group(), col = LASER_LOOK[q.laser][0]; m.add(mix([[drum(0.15, 0.15, 0.09, 18), at(0, 0, 0, H), col], [drum(0.19, 0.19, 0.05, 18), at(0, 0, 0, H), 0xf4f6ff], [box(0.06, 0.13, 0.06), at(0, -0.22, 0), 0xe8574f]]), glow(col, 1)); m.position.set(...q.at); g.add(m); return m; });
   p.core = new THREE.Mesh(drum(0.34, 0.42, 0.7, 16), new THREE.MeshBasicMaterial({ color: 0x66ffe0 })); p.core.position.set(L.station[0], 2.25, L.station[1]);
   p.coreGlow = glow(0x59ffd0, 2.6); p.coreGlow.position.copy(p.core.position); p.lever = mix([[box(0.12, 0.44, 0.12), at(0, 0.2, 0), 0xf4f6ff], [ball(0.12), at(0, 0.45, 0), 0xe8574f]]);
-  p.lever.position.set(L.station[0], 0.85, L.station[1] + 1.1);
+  p.lever.position.set(L.station[0], 0.85, L.station[1] + 1.1); if (L.book) p.core.scale.set(1, 0.7, 1);
   p.bell = new THREE.Group(); p.bell.add(mix([[box(0.5, 0.6, 0.1), at(0, 0, 0), 0x343d78], [ball(0.17, 14), at(0, 0.06, 0.1), 0xe8574f], [box(0.2, 0.09, 0.1), at(0, -0.2, 0.05), 0xffd45e]])); p.bellGlow = glow(0xff7a5c, 1.15); p.bell.add(p.bellGlow); p.bellGlow.position.set(0, 0.06, 0.25);
   p.bell.position.set(...L.bell);
   p.pad = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc15e })); p.pad.rotation.x = -H; p.pad.position.set(L.pad[0], 0.02, L.pad[1]);
   // the way out: the agent's scooter by a glowing ring
   p.exit = new THREE.Mesh(new THREE.RingGeometry(L.exit[2] - 0.16, L.exit[2], 32), new THREE.MeshBasicMaterial({ color: 0x66ffd6 })); p.exit.rotation.x = -H; p.exit.position.set(L.exit[0], 0.02, L.exit[1]);
   const sc = mix([[drum(0.2, 0.2, 0.09), at(-0.45, 0.2, 0, H), 0x2a3158], [drum(0.2, 0.2, 0.09), at(0.45, 0.2, 0, H), 0x2a3158], [box(0.8, 0.1, 0.24), at(0, 0.27, 0), 0x3fb7a4], [box(0.4, 0.34, 0.24), at(0.36, 0.5, 0), 0x3fb7a4], [box(0.44, 0.09, 0.26), at(0.36, 0.71, 0), 0xf0c49c], [box(0.08, 0.8, 0.1), at(-0.42, 0.62, 0, 0, 0, -0.16), 0x3fb7a4], [box(0.07, 0.07, 0.6), at(-0.36, 1.04, 0), 0x2a3158], [ball(0.1), at(-0.52, 0.88, 0), 0xffe2a6]]);
-  sc.position.set(L.exit[0] + 1.3, 0, L.exit[1] - 0.9); g.add(p.key, p.vest, p.core, p.coreGlow, p.lever, p.bell, p.pad, p.exit, sc);
+  sc.position.set(L.exit[0] + 1.3, 0, L.exit[1] - 0.9); g.add(p.key, p.vest, p.core, p.coreGlow, p.lever, p.mouse, p.bell, p.pad, p.exit, sc);
   return p;
 }
 function drawProps(dt) {
   const p = props; if (!level.jobs) return;
   const t = clock;
   p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05;
-  p.plan.visible = jobs().some(j => j.id === 'photo'); p.plan.children[1].visible = !mission.photo;
+  p.plan.visible = jobs().some(j => j.id === 'photo') && !(level.book && mission.photo); p.plan.children[1].visible = !mission.photo;
+  p.gear.forEach((m, i) => { m.visible = !(gear.got & 1 << i); m.rotation.y = t * 1.8; });
+  const mo = gear.mouse; p.mouse.visible = !!mo; if (mo) { p.mouse.position.set(mo.x, Math.abs(Math.sin(t * 14)) * (mo.t > 1.6 ? 0.05 : 0.015), mo.z); p.mouse.rotation.y = mo.yaw + (mo.t > 1.6 ? Math.sin(t * 5) * 0.5 : 0); }
+  if (p.pal) { const on = jobs().some(j => j.id === 'robot'); p.pal.g.visible = on; p.pal.g.position.set(pal.x, 0, pal.z); p.pal.body.rotation.y = pal.yaw; p.pal.body.position.y = mission.robot ? Math.abs(Math.sin(t * 6)) * 0.05 : 0; p.pal.screen.material.map = faceTex[mission.robot ? 'patrol' : 'curious']; p.pal.button.material.color.setHex(mission.robot ? 0x66ffe0 : 0xffd45e); }
   p.vest.visible = !mission.vest; p.vest.rotation.y = t * 1.4;
   p.coreGlow.visible = !mission.power; p.core.material.color.setHex(mission.power ? 0x2b3568 : 0x66ffe0); p.coreGlow.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.5); p.pad.material.color.setHex(mission.power ? 0x3a4a86 : 0xffc15e);
   p.lever.rotation.x += ((mission.power ? 2.2 : 0.3) - p.lever.rotation.x) * ease(8, dt);
@@ -255,7 +284,7 @@ function showLevel(id) {
 const beamGeo = box(1, 1, 1); beamGeo.translate(0, 0, -0.5);
 const pool = (n, make) => Array.from({ length: n }, () => { const o = make(); o.visible = false; world.add(o); return o; });
 const addMat = c => new THREE.MeshBasicMaterial({ color: c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
-const beams = pool(4, () => new THREE.Mesh(beamGeo, addMat(0x59ffd0))), sparks = pool(6, () => new THREE.Sprite(glowMat(0x7dffe0)));
+const beams = pool(10, () => new THREE.Mesh(beamGeo, addMat(0x59ffd0))), sparks = pool(12, () => new THREE.Sprite(glowMat(0x7dffe0)));
 const ballView = pool(8, () => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xfff3b0 })), h = new THREE.Sprite(glowMat(0xb48cff)); h.scale.set(0.62, 0.62, 1); m.add(h); return m; });
 let nextBeam = 0, nextSpark = 0;
 const spark = (x, y, z, size, col) => { const s = sparks[nextSpark++ % sparks.length]; s.position.set(x, y, z); s.material.color.setHex(col); s.userData.t = 0; s.userData.size = size; s.visible = true; };
@@ -307,7 +336,7 @@ function draw(dt) {
     v.icon.position.set(0, 1.92 + (asleep ? Math.sin(b.sleepT * 1.6) * 0.07 : 0), 0);
   });
   ballView.forEach((m, i) => { const p = balls[i]; m.visible = !!p; if (p) { m.position.set(p.x, p.y, p.z); m.rotation.set(p.t * 9, p.t * 7, 0); } });
-  for (const b of beams) if (b.visible) { b.userData.t += dt; const u = 1 - b.userData.t / 0.15; if (u <= 0) b.visible = false; else { b.material.opacity = u; b.scale.x = b.scale.y = 0.008 + 0.014 * u; } }
+  for (const b of beams) if (b.visible) { b.userData.t += dt; const u = 1 - b.userData.t / 0.15; if (u <= 0) b.visible = false; else { b.material.opacity = u; b.scale.x = b.scale.y = (0.008 + 0.014 * u) * b.userData.wide; } }
   for (const s of sparks) if (s.visible) { s.userData.t += dt; const u = s.userData.t / 0.28; if (u >= 1) s.visible = false; else { s.scale.setScalar(s.userData.size * (0.5 + u)); s.material.opacity = 1 - u; } }
 
   // the gadget sways a little with steps and turns, and hops when it pulses
@@ -319,7 +348,7 @@ function draw(dt) {
   gadget.position.set(hand * (0.23 * in_ * (0.5 + 0.5 * narrow)) + bobX, (inp.aim ? -0.25 : -0.2) + bobY + kick * 0.01, -0.62 + kick * 0.04); gadget.scale.set(hand * 0.62, 0.62, 0.62);
   gadget.rotation.set(0.07 + kick * 0.08, hand * 0.1 * in_, 0);
   flash.position.set(gadget.position.x - hand * 0.015, gadget.position.y + 0.012, gadget.position.z - 0.17); flash.material.opacity = kick * 0.75; flash.visible = kick > 0.02;
-  gadget.userData.lens.material.color.setHex(me.hot ? 0xff7a5c : me.heat > 0.7 ? 0xffd45e : 0x59ffd0);
+  gadget.userData.lens.material.color.setHex(me.hot ? 0xff7a5c : me.heat > 0.75 ? 0xff9a5c : LASER_LOOK[gear.now][0]);
   handCam.updateProjectionMatrix();
 
   renderer.info.reset(); renderer.clear(); renderer.render(world, cam);
@@ -329,10 +358,11 @@ renderer.info.autoReset = false;
 
 // a pulse just fired: show it leaving the gadget's lens
 function showPulse(o) {
-  kick = 1;
+  if (o.first) kick = 1;
+  const look = LASER_LOOK[o.id];
   // the gadget is drawn with its own lens, so a wider view needs the beam to start farther out
   const b = beams[nextBeam++ % beams.length], hand = save.lefty ? -1 : 1, wide = Math.tan(cam.fov * RAD / 2) / Math.tan(59 * RAD / 2);
   tmp.set(hand * (inp.aim ? 0.09 : 0.24 * (0.5 + 0.5 * Math.min(1, W / H))), -0.2, -0.95); tmp.x *= wide; tmp.y *= wide; tmp.applyEuler(cam.rotation); b.position.set(me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z);
   tmp.set(o.x, o.y, o.z); const l = b.position.distanceTo(tmp); b.lookAt(2 * b.position.x - o.x, 2 * b.position.y - o.y, 2 * b.position.z - o.z); b.scale.set(0.03, 0.03, l);
-  b.userData.t = 0; b.visible = true; b.material.opacity = 1; spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, 0x7dffe0);
+  b.userData.t = 0; b.userData.wide = look[1]; b.visible = true; b.material.opacity = 1; b.material.color.setHex(look[0]); spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, look[0]);
 }

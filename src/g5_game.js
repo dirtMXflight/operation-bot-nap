@@ -17,7 +17,12 @@ function tone(type, f0, f1, len, vol, wait = 0) {
   o.connect(g); g.connect(out); o.start(t); o.stop(t + len + 0.02);
 }
 const SOUND = {
-  zap: () => { tone('sine', 1500, 420, 0.13, 0.32); tone('triangle', 2300, 900, 0.07, 0.12); },
+  zap: e => {
+    if (!e.first) return;
+    if (e.id === 'popcorn') tone('triangle', 1100, 500, 0.07, 0.34);
+    else if (e.id === 'prism') [900, 1130, 1350].forEach((f, i) => tone('sine', f * 1.4, f * 0.5, 0.26, 0.17, i * 0.015));
+    else { tone('sine', 1500, 420, 0.13, 0.32); tone('triangle', 2300, 900, 0.07, 0.12); }
+  },
   bonk: () => tone('triangle', 520, 300, 0.12, 0.4),
   sleep: () => [784, 659, 523, 392].forEach((f, i) => tone('sine', f, f * 0.97, 0.3, 0.34, i * 0.11)),
   alert: () => { tone('square', 620, 640, 0.09, 0.13); tone('square', 880, 900, 0.14, 0.13, 0.1); },
@@ -39,6 +44,10 @@ Object.assign(SOUND, {
   power: () => { tone('sawtooth', 520, 40, 1.3, 0.16); tone('sine', 880, 60, 1.5, 0.26); },
   bell: () => tone('square', 700, 720, 0.1, 0.08),
   bellOff: () => tone('sine', 900, 300, 0.25, 0.22),
+  swap: () => { tone('square', 500, 760, 0.05, 0.08); tone('sine', 900, 900, 0.07, 0.12, 0.05); },
+  wind: () => [0, 1, 2, 3].forEach(i => tone('square', 260 + i * 60, 240 + i * 60, 0.04, 0.07, i * 0.06)),
+  squeak: () => { tone('sine', 1900, 2500, 0.08, 0.1); tone('sine', 2300, 1800, 0.09, 0.08, 0.1); },
+  robot: () => [523, 784, 659, 1047].forEach((f, i) => tone('square', f, f, 0.11, 0.08, i * 0.09)),
   photo: () => { tone('square', 2400, 900, 0.04, 0.12); tone('triangle', 1200, 500, 0.08, 0.2, 0.09); },
   helper: () => [300, 400, 520].forEach((f, i) => tone('square', f, f * 1.05, 0.08, 0.08, i * 0.07)),
   hint: () => tone('sine', 740, 740, 0.12, 0.1)
@@ -76,7 +85,10 @@ function hud(dt) {
   put('shield', Math.ceil(me.shield), v => { $('shield').style.transform = 'scaleX(' + v / 50 + ')'; $('shieldBox').hidden = !v; });
   put('energy', Math.ceil(me.energy), v => { $('energy').style.transform = 'scaleX(' + v / 100 + ')'; $('energyN').textContent = v; $('energyBox').classList.toggle('low', v <= 30); });
   put('heat', Math.round(me.heat * 50), v => { $('heat').style.transform = 'scaleX(' + v / 50 + ')'; });
-  put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); $('heatT').textContent = v ? 'Cooling down' : 'Laser heat'; });
+  put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); });
+  put('gun', me.hot ? 'Cooling down' : gun().name + ' laser', v => { $('heatT').textContent = v; });
+  put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v; $('bSwap').classList.toggle('ready', !!v); });
+  put('mice', level.jobs ? gear.mice : 0, v => { $('miceTag').hidden = !v; $('miceTag').textContent = v + (v === 1 ? ' mouse' : ' mice'); $('bMouse').classList.toggle('ready', !!v); });
   if (level.jobs) { const j = jobNow(); put('left', j ? j.short : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
   else put('left', bots.filter(b => b.mood !== 'asleep').length, v => { $('left').textContent = v + (v === 1 ? ' bot awake' : ' bots awake'); });
   put('guide', !!level.jobs, v => { $('guide').hidden = !v; });
@@ -106,19 +118,21 @@ function pointer(dt, job) {
 function jobList(box) {
   box.replaceChildren(...jobs().map(j => { const li = document.createElement('li'); li.textContent = j.text; if (jobDone(j.id)) li.className = 'done'; return li; }));
 }
-const GOT = { key: 'Got the workshop key!', vest: 'Shield vest! It soaks up static for you.' };
+const GOT = { vest: 'Shield vest! It soaks up static for you.', popcorn: 'Popcorn laser! Fast and loud.', prism: 'Prism laser! A wide fan for bots up close.' };
 function playEvents() {
   for (const e of fx) {
-    if (SOUND[e.kind]) SOUND[e.kind]();
+    if (SOUND[e.kind]) SOUND[e.kind](e);
     if (e.kind === 'zap') { showPulse(e); if (e.hit) hitT = 0.14; }
     if (e.kind === 'fizz') spark(e.x, e.y, e.z, 0.5, 0xb48cff);
     if (e.kind === 'sleep') { spark(e.b.x, 1.4, e.b.z, 1.4, 0x7dffe0); toast(e.button ? 'Power button! Lights out.' : 'Bot asleep'); }
     if (e.kind === 'ouch') { hurtT = 0.9; hurtFrom = [e.x, e.z]; try { if (navigator.vibrate && touchOn) navigator.vibrate(30); } catch (_) {} }
-    if (e.kind === 'got') toast(GOT[e.what]);
+    if (e.kind === 'got') toast((e.what === 'key' ? level.words.key : GOT[e.what]) + (LASERS[e.what] && gear.got.toString(2).replace(/0/g, '').length === 1 ? (touchOn ? ' Tap its name to switch.' : ' Q switches.') : ''));
+    if (e.kind === 'swap') toast(LASERS[e.id].name);
+    if (e.kind === 'robot') toast('Your new friend will follow you. Walk it out!');
     if (e.kind === 'locked') toast(e.why);
-    if (e.kind === 'door') toast(e.letter === 'K' ? 'Workshop open' : 'Alley door open');
-    if (e.kind === 'power') { toast('Charging station is off. Now get out the back!'); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
-    if (e.kind === 'photo') { toast('Got the plan on camera!'); spark(level.plan[0], 1.4, level.plan[2], 1.6, 0xdfe8ff); }
+    if (e.kind === 'door') toast(e.letter === 'K' ? level.words.door : 'Alley door open');
+    if (e.kind === 'power') { toast(level.words.power); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
+    if (e.kind === 'photo') { toast(level.words.acted); spark(level.plan[0], 1.4, level.plan[2], 1.6, 0xdfe8ff); }
     if (e.kind === 'bell') toast(jobs().some(j => j.id === 'quiet') ? 'The bell! Reach the red box in the hall before it finishes.' : mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box in the hall.' : 'The bell is ringing!');
     if (e.kind === 'bellOff') toast(e.how === 'time' ? 'The bell stopped' : 'Bell off. Nice and quiet.');
     if (e.kind === 'helper') toast('A helper bot is coming');
@@ -135,11 +149,11 @@ let cardKind = 'menu', lostTo = '';
 function card(kind) {
   const m = !!level.jobs; cardKind = kind;
   $('card').hidden = false; document.body.dataset.card = kind;
-  $('kicker').textContent = { menu: 'S.N.O.O.Z.E. needs you', brief: 'Mission 1, ' + diff().name, pause: 'Paused', won: (m ? 'Mission complete, ' : 'Room clear, ') + diff().name, out: 'Tagged out' }[kind];
-  $('title').textContent = { menu: 'Operation Bot Nap', brief: level.name, pause: 'Take a breath', won: m ? 'The Toy Store is saved!' : 'All bots asleep!', out: lostTo === 'bell' ? 'The bell got through!' : 'Tagged out!' }[kind];
-  $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, starting at the toy store.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? 'The lights are out, and its bots will help the shopkeeper in the morning.' + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest one there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box in the hall, or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
-  $('go').textContent = { menu: 'Save the Toy Store', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
-  $('second').textContent = kind === 'menu' ? 'Training room' : 'Start over'; $('second').hidden = kind !== 'menu' && kind !== 'pause';
+  $('kicker').textContent = { menu: 'S.N.O.O.Z.E. needs you', brief: 'Mission ' + level.number + ', ' + diff().name, pause: 'Paused', won: (m ? 'Mission complete, ' : 'Room clear, ') + diff().name, out: 'Tagged out' }[kind];
+  $('title').textContent = { menu: 'Operation Bot Nap', brief: level.name, pause: 'Take a breath', won: m ? level.words.saved : 'All bots asleep!', out: lostTo === 'bell' ? 'The bell got through!' : 'Tagged out!' }[kind];
+  $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, one building at a time.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? level.words.savedLead + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest setting there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box in the hall, or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
+  $('go').textContent = { menu: m ? 'See the briefing' : 'Start training', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
+  $('second').hidden = kind !== 'pause';
   $('home').hidden = kind === 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
   $('diffs').hidden = kind !== 'menu'; showDiffs();
@@ -153,10 +167,10 @@ function resume(fromMouse) { releaseAll(); begin(fromMouse); }
 function begin(fromMouse) { wakeAudio(); state = 'play'; $('card').hidden = true; document.body.dataset.card = ''; if (document.activeElement) document.activeElement.blur(); if (fromMouse && !touchOn) grabMouse(); }
 function pause() { if (state !== 'play') return; state = 'pause'; releaseAll(); if (locked()) document.exitPointerLock(); card('pause'); }
 function openLevel(id) { if (levelId !== id) showLevel(id); resetRound(); [me.x, me.z, me.yaw] = level.view; }
-function menu() { state = 'menu'; openLevel('toystore'); card('menu'); }
+function menu() { state = 'menu'; openLevel(save.level); card('menu'); }
 function mainButton(fromMouse) {
   if (state === 'pause') resume(fromMouse);
-  else if (state === 'menu' && cardKind === 'menu') { wakeAudio(); openLevel('toystore'); card('brief'); }
+  else if (state === 'menu' && cardKind === 'menu') { wakeAudio(); if (level.jobs) card('brief'); else startRound(fromMouse); }
   else if (state !== 'play') { if (cardKind === 'brief') flyNote(); startRound(fromMouse); }
 }
 // the briefing folds itself into a paper airplane and flies off
@@ -178,7 +192,7 @@ function finishRound(won, why = '') {
   const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? (level.jobs ? 1800 : 900) : 500);
 }
 $('go').addEventListener('click', e => mainButton(e.detail > 0));
-$('second').addEventListener('click', e => { if (state === 'menu') openLevel('training'); startRound(e.detail > 0); });
+$('second').addEventListener('click', e => startRound(e.detail > 0));
 $('home').addEventListener('click', menu);
 $('tc').addEventListener('pointerdown', e => { if (state === 'play' && level.jobs) { e.preventDefault(); listT = listT > 0 ? 0 : 4; } });
 
@@ -187,7 +201,15 @@ for (const id in DIFFS) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.diff = id; b.textContent = DIFFS[id].name; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => setDiff(id)); $('diffRow').append(b);
 }
+for (const id of ['toystore', 'icecream', 'training']) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.level = id; b.textContent = LEVELS[id].short; b.setAttribute('role', 'radio');
+  b.addEventListener('click', () => chooseLevel(id)); $('levelRow').append(b);
+}
+function chooseLevel(id) { save.level = id; writeSave(); openLevel(id); card('menu'); }
+// Up and Down on the menu step through the missions
+function stepLevel(by) { const all = [...$('levelRow').children].map(b => b.dataset.level), i = clamp(all.indexOf(save.level) + by, 0, all.length - 1); chooseLevel(all[i]); }
 function showDiffs() {
+  for (const b of $('levelRow').children) { const on = b.dataset.level === save.level; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
   for (const b of $('diffRow').children) { const on = b.dataset.diff === save.diff; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
   $('diffSay').textContent = diff().say;
 }

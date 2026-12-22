@@ -2,14 +2,14 @@
 
 A first-person spy laser-tag adventure for the dirtMXflight Arcade. Runaway bots are up past bedtime, and a junior agent with a laser gadget zaps them back to sleep. Plays with thumbs on a phone or tablet, and with a mouse, a trackpad or just the keyboard on a laptop.
 
-**Status: first mission (v0.4).** Save the Toy Store on three difficulties (Spy, Soldier, Special Forces), plus a small training room. Find the key, shut down the bots' charging station and get out the back. Lookouts ring an alarm bell if they keep you in sight.
+**Status: two missions (v0.5).** Save the Toy Store and Save the Ice Cream Shop, each on Spy, Soldier and Special Forces, plus a small training room. Harder settings add jobs as well as sharper bots. Gear so far: three laser settings (Whisper, Popcorn, Prism), a wind-up mouse that lures bots, and a shield vest.
 
 ## Build and test
 
     python3 src/build.py            # writes dist/operation-bot-nap.html, one file that runs offline
     pip install playwright && python3 tests/run.py
 
-`tests/run.py` takes names to run part of the suite: `rules aim keys touch mouse level mission phone layout speed`. The `mission` and `phone` parts play the whole mission from start to finish.
+`tests/run.py` takes names to run part of the suite: `rules aim keys touch mouse level levels gear mission shop phone shopphone layout speed`. `mission`, `shop`, `phone` and `shopphone` play whole missions on every difficulty, with keys and with touch.
 
 ## Where things are
 
@@ -22,6 +22,6 @@ A first-person spy laser-tag adventure for the dirtMXflight Arcade. Runaway bots
 | `src/g4_scene.js` | The levels, the bots and effects in three.js |
 | `src/g5_game.js` | Sounds, music, display, menus and the main loop |
 
-Numbers worth tuning after a playtest: `DIFFS` in `g1_levels.js` (how hard the bots are), `ASSIST` (auto-aim), `PULSE_GAP`, `PULSE_HEAT` and `COOL` (laser) in `g3_play.js`, and `readInput` (arrow and stick turning) and `lookDrag` (thumb look speed) in `g2_input.js`.
+Numbers worth tuning after a playtest: `DIFFS` in `g1_levels.js` (how hard the bots are), `ASSIST` (auto-aim), `LASERS` and `KINDS` (bots) in `g3_play.js`, and `readInput` (arrow and stick turning) and `lookDrag` (thumb look speed) in `g2_input.js`.
 
 Three.js r128 is included under the MIT license.

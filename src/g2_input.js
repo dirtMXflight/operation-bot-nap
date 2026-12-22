@@ -15,7 +15,7 @@ const inp = {
   mx: 0, mz: 0,                     // move: right and forward, -1 to 1
   lookX: 0, lookY: 0,               // look since the last update, in radians (right and up are +)
   fire: false, tap: 0,              // held, and single pulses waiting to go
-  aim: false, sneak: false, use: 0
+  aim: false, sneak: false, use: 0, swap: 0, mouse: 0   // use, swap laser and wind-up mouse: one press each
 };
 const keys = new Set();
 const mouse = { fire: false, aim: false, drag: false, moved: 0, everLocked: false, noLock: false };
@@ -36,13 +36,13 @@ function setTouchUi(on) {
 function applyCtl() { setTouchUi(save.ctl === 'touch' || (save.ctl === 'auto' && prefersTouch())); document.body.classList.toggle('lefty', save.lefty); }
 
 /* ---------- keyboard ---------- */
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'Tab']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'KeyQ', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Tab']);
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;                       // leave browser shortcuts alone
   if (state !== 'play') {
     const onControl = e.target && /^(INPUT|SELECT|BUTTON)$/.test(e.target.tagName);
     if (e.code === 'Enter' && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) mainButton(false); }
-    else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && state === 'menu' && cardKind === 'menu' && !(onControl && e.target.tagName !== 'BUTTON')) { e.preventDefault(); stepDiff(e.code === 'ArrowLeft' ? -1 : 1); }
+    else if (/^Arrow/.test(e.code) && state === 'menu' && cardKind === 'menu' && !(onControl && e.target.tagName !== 'BUTTON')) { e.preventDefault(); const by = e.code === 'ArrowLeft' || e.code === 'ArrowUp' ? -1 : 1; if (/Left|Right/.test(e.code)) stepDiff(by); else stepLevel(by); }
     else if ((e.code === 'KeyP' || e.code === 'Escape') && state === 'pause' && !e.repeat) resume(false);
     else if (GAME_KEYS.has(e.code) && !onControl && e.code !== 'Tab') e.preventDefault();
     return;
@@ -51,6 +51,9 @@ addEventListener('keydown', e => {
     e.preventDefault();
     if (!e.repeat && e.code === 'Space') inp.tap++;
     if (!e.repeat && e.code === 'KeyE') inp.use = 1;
+    if (!e.repeat && e.code === 'KeyQ') inp.swap = 1;
+    if (!e.repeat && e.code === 'KeyG') inp.mouse = 1;
+    if (!e.repeat && /^Digit[123]$/.test(e.code)) pickLaser(+e.code[5] - 1);
     if (!e.repeat && e.code === 'KeyC') inp.sneak = !inp.sneak;
     keys.add(e.code); if (e.code === 'Tab') return;
     if (touchOn && save.ctl === 'auto') setTouchUi(false);              // a keyboard was used, so clear the thumb buttons away
@@ -111,6 +114,8 @@ addEventListener('mousemove', e => {
   const k = (locked() ? 0.0024 : 0.0045) * save.look / 100 * (inp.aim ? 0.5 : 1);
   inp.lookX += dx * k; inp.lookY -= dy * k;
 });
+let wheelT = 0;
+glass.addEventListener('wheel', e => { if (state === 'play' && e.timeStamp - wheelT > 250 && Math.abs(e.deltaY) > 3) { wheelT = e.timeStamp; inp.swap = 1; } }, { passive: true });
 addEventListener('contextmenu', e => { if (e.target === glass || (e.target.closest && e.target.closest('.tb'))) e.preventDefault(); });
 
 /* ---------- touch ---------- */
@@ -172,6 +177,8 @@ thumbButton('bAim', (e, b) => { if (T.aimId) return; T.aimId = newLook(e); T.aim
   e => { if (T.aimId && e.pointerId === T.aimId.id) lookDrag(T.aimId, e); },
   (e, b) => { if (!T.aimId || e.pointerId !== T.aimId.id) return; T.aimId = null; if (e.timeStamp - T.aimT > 300 || aimWas) T.aim = false; b.classList.toggle('on', T.aim); });
 thumbButton('bUse', () => { inp.use = 1; });
+thumbButton('bSwap', () => { inp.swap = 1; });
+thumbButton('bMouse', () => { inp.mouse = 1; });
 thumbButton('bPause', () => pause());
 thumbButton('bSneak', () => { inp.sneak = !inp.sneak; });
 for (const ev of ['touchstart', 'touchmove']) document.addEventListener(ev, e => { if (state === 'play' && e.cancelable) e.preventDefault(); }, { passive: false });
@@ -180,7 +187,7 @@ for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e =
 /* let go of everything when the game loses focus, or keys stay stuck down */
 function releaseAll() {
   keys.clear(); mouse.fire = mouse.aim = mouse.drag = false; touchReset();
-  inp.tap = inp.use = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0;
+  inp.tap = inp.use = inp.swap = inp.mouse = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0;
 }
 
 // read every device once per update
