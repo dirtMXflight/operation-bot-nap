@@ -68,6 +68,7 @@ h1{font:400 clamp(38px,8vw,62px)/1.05 Anton,Impact,sans-serif;margin:2px 0 8px;l
 #lead{font-size:19px;color:var(--soft);max-width:34em}
 .acts{display:flex;gap:12px;margin:18px 0;flex-wrap:wrap}
 .acts button{min-height:52px;padding:0 30px;border-radius:26px;border:2px solid var(--lamp);background:var(--lamp);color:#1a1230;font-weight:700;font-size:20px}
+.acts a{display:grid;place-items:center;min-height:52px;padding:0 24px;border-radius:26px;border:2px solid var(--mint);color:var(--mint);font-weight:700;font-size:20px;text-decoration:none;touch-action:manipulation}   /* More games: back to the arcade */
 .acts .quiet{background:none;color:var(--text);border-color:var(--line)}
 :focus-visible{outline:3px solid var(--mint);outline-offset:3px}
 #results div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -216,7 +217,7 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
     <p id="lead"></p>
     <div id="diffs"><div id="levelRow" class="pick" role="radiogroup" aria-label="Mission"></div><div id="diffRow" class="pick" role="radiogroup" aria-label="Difficulty"></div><p id="diffSay"></p></div>
     <div id="jobsBox"><h2>Your jobs</h2><ul id="jobsList" class="jobs"></ul></div>
-    <div class="acts"><button id="start">Start</button><button id="second" class="quiet">Start over</button><button id="home" class="quiet">Menu</button></div>
+    <div class="acts"><button id="start">Start</button><a id="moreGames" href="https://dirtmxflight.github.io/" data-tip="See all our games on Launch Pad">More games</a><button id="second" class="quiet">Start over</button><button id="home" class="quiet">Menu</button></div>
     <p id="rOnline" hidden></p>
     <button id="lbWon" class="rbtn" type="button" hidden>See the leaderboard</button>
     <div id="updBanner" hidden>A newer version of the game is out. <button class="rbtn gold" id="updBtn" data-tip="Load the newest version of the game" type="button">Refresh</button></div>
@@ -253,7 +254,7 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
       <label class="chk"><input id="sMusic" type="checkbox"> Music</label>
     </details>
     <p id="news"><b id="newsV"></b> <span id="newsT"></span></p>
-    <p id="foot2"><span id="verMenu"></span><button class="vbtn" id="privBtn" data-tip="What the game saves, and what it never asks for" type="button">Privacy</button><a class="vbtn" id="moreGames" href="https://dirtmxflight.github.io/" data-tip="See all our games on Launch Pad">More games</a></p>
+    <p id="foot2"><span id="verMenu"></span><button class="vbtn" id="privBtn" data-tip="What the game saves, and what it never asks for" type="button">Privacy</button></p>
   </div>
 </div>
 
@@ -339,8 +340,9 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
    Units are meters and radians. +x is right on the map, +z is down.
    A heading (yaw) of 0 looks up the map, toward -z; turning left is +.
    ====================================================================== */
-const GAME_VERSION = 'v2';
+const GAME_VERSION = 'v3';
 const CHANGELOG = [
+  ['v3', 'Save the Fire Station! Slide down the poles, wake the robot fire pups in any order, then grab the hose and guard the fire engine. Watch out for hydrants that are not hydrants. Plus, More games is now a big button.'],
   ['v2', 'Save the Bike Shop! Stop the giant power wheel, hop on a dirt bike and beat the Rollers to the finish line. Plus the new Stargazer laser with a scope.'],
   ['v1', 'Online leaderboards! On the web version, pick an agent name made from fun words (your name from Sky Spangled or Dust Devil MX works too) and see who saves each shop fastest.'],
   ['v0.5', 'Save the Ice Cream Shop! Plus two new laser settings, a wind-up mouse, and a toy robot to rescue.'],
@@ -371,7 +373,7 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 // A plain level name means Spy, so times from before there were difficulties still count.
 function cleanBest(b) {
   const old = b && typeof b === 'object' ? b : {}, out = {};
-  for (const l of ['training', 'toystore', 'icecream', 'bikeshop']) for (const d of ['', '.soldier', '.special']) {
+  for (const l of ['training', 'toystore', 'icecream', 'bikeshop', 'firestation']) for (const d of ['', '.soldier', '.special']) {
     const s = old[l + d]; if (!s || typeof s !== 'object') continue;
     out[l + d] = {}; for (const k of ['touch', 'mouse', 'keys']) if (s[k] > 0 && isFinite(s[k])) out[l + d][k] = +s[k];
   }
@@ -382,7 +384,7 @@ try {
   if (s && typeof s === 'object') {
     if (['auto', 'touch', 'laptop'].includes(s.ctl)) save.ctl = s.ctl;
     if (s.view >= -10 && s.view <= 16) save.view = +s.view;
-    if (['toystore', 'icecream', 'bikeshop', 'training'].includes(s.level)) save.level = s.level;
+    if (['toystore', 'icecream', 'bikeshop', 'firestation', 'training'].includes(s.level)) save.level = s.level;
     if (['spy', 'soldier', 'special'].includes(s.diff)) save.diff = s.diff;
     if (['turn', 'slide'].includes(s.stick)) save.stick = s.stick;
     if (s.assist >= 0 && s.assist <= 150) save.assist = +s.assist;
@@ -414,10 +416,12 @@ const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(sa
      N  giant ice cream cone     I  icy floor: slow to start and slow to stop
      Q  bike on a stand, always two letters side by side (low)
      J  stack of tires (tall)    Y  hay bale (low)
+     M  bunk bed, always two letters side by side (tall)
+     R  the fire engine (tall)   U  fire hydrant (low)     V  low wall around a roof
      P  the agent's starting spot                         .  floor
    ====================================================================== */
 const ROOM_H = 3.2, TUNNEL_H = 1.1;
-const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, O: 0.9, F: 2.1, H: 2.0, N: 2.6, Q: 0.95, J: 1.7, Y: 0.9, T: ROOM_H, K: ROOM_H, X: ROOM_H };
+const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, O: 0.9, F: 2.1, H: 2.0, N: 2.6, Q: 0.95, J: 1.7, Y: 0.9, M: 1.75, R: 2.3, U: 0.9, V: 0.8, T: ROOM_H, K: ROOM_H, X: ROOM_H };
 const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // headings on the map
 
 /* ---------- how hard the bots are ----------
@@ -719,6 +723,118 @@ const LEVELS = {
       { at: [18, 21.5, 23, 24], keys: 'Press C to sneak. The bikes hide you then.', touch: 'Tap Sneak. The bikes hide you then.' },
       { at: [22, 9, 24, 13], keys: 'The parts hatch hides a new laser.', touch: 'The parts hatch hides a new laser.' }
     ]
+  },
+
+  /* The fire station plays differently: no key and no bell. Its three floors sit side by side on one map, joined by
+     `links`: step on a link's first spot and you slide (or climb) to its second. Wake the pups in any order, then
+     start the engine and keep the bots off it while it warms up. */
+  firestation: {
+    name: 'Save the Fire Station', short: 'Fire Station', number: 4, face: RIGHT, view: [13.5, 27.4, 0.75],
+    map: [
+      '################################',
+      '#VVVVVVVVVVVVVV#################',
+      '#V............V#################',
+      '#V.P......C...V#################',
+      '#V............V#################',
+      '#V....C.......V#################',
+      '#VVVVVVVVVVVVVV#################',
+      '################################',
+      '#MM.MM.MM.#..........#.DDDDDD..#',
+      '#.........#..........#.........#',
+      '#.........#..........#.........#',
+      '#MM.MM.MM.....WWWW.............#',
+      '#.............WWWW.......OO.OO.#',
+      '#.........#..........#...OO.OO.#',
+      '#.SS...SS.#.......U..#.........#',
+      '#.........#.CC.......#.S...S...#',
+      '#.........#..........#.........#',
+      '################################',
+      '#..................#...........#',
+      '#..................#.WW.....WW.#',
+      '#.....RRR..........#...........#',
+      '#.....RRR...CC........J........#',
+      '#.....RRR.............J....CC..#',
+      '#.....RRR..........#...........#',
+      '#.....RRR....C.....####..#######',
+      '#.....RRR..........#...........#',
+      '#.....RRR.............SS.SS.SS.#',
+      '#.....................SS.SS.SS.#',
+      '#..CC..........U...#...........#',
+      '####XXXXXXX#####################',
+      '#..............................#',
+      '#..............................#',
+      '#..............................#',
+      '#..............................#',
+      '################################'
+    ],
+    floors: [7, 17],                                                     // map rows that split one floor from the next: nothing is heard across them
+    links: [
+      { kind: 'pole', from: [11.5, 4.5], to: [15.5, 14.5], yaw: UP },
+      { kind: 'pole', from: [5.5, 15.5], to: [2.5, 23.5], yaw: RIGHT },
+      { kind: 'pole', from: [25.5, 15.5], to: [25.5, 20.5], yaw: DOWN },
+      { kind: 'ladder', from: [17.5, 18.5], to: [19.5, 10.5], yaw: DOWN }
+    ],
+    bots: [
+      { type: 'sweeper', loop: [[3.5, 9.5], [8.5, 9.5], [8.5, 12.5], [3.5, 12.5]] },
+      { type: 'hydrant', loop: [[11.7, 9.6]], face: DOWN },
+      { type: 'sweeper', loop: [[23.5, 10.5], [29.5, 10.5], [29.5, 14.5], [23.5, 14.5]] },
+      { type: 'roller', loop: [[4.5, 18.8], [10.5, 18.8], [10.5, 27.8], [4.5, 27.6]] },
+      { type: 'hydrant', loop: [[14.6, 21.6]], face: LEFT },
+      { type: 'lookout', loop: [[29.5, 21.0]], face: LEFT },
+      { type: 'sweeper', loop: [[20.5, 25.4], [29.5, 25.4], [29.5, 28.4], [20.5, 28.4]] },
+      { type: 'hydrant', loop: [[23.5, 13.6]], face: LEFT, from: 1 },
+      { type: 'lookout', loop: [[16.5, 26.5]], face: LEFT, from: 1 }
+    ],
+    lamps: [[2.6, 5.4], [13.3, 5.4], [3, 9.7], [7.5, 9.7], [5, 13], [2.6, 15.6], [12.5, 9.5], [16, 10.4], [19, 14.6], [13, 15.4], [24, 9.7], [28.5, 9.7], [27, 14.6], [23, 14],
+      [3, 19], [12, 19], [3, 24.8], [11, 23.4], [16, 21], [15.5, 26.6], [7.5, 28], [22.5, 20.4], [28.5, 20.4], [21, 25.4], [27.2, 25.5], [24.5, 28.4],
+      [3, 32.6], [12.5, 32.6], [22, 32.6], [29.5, 32.6]],
+    zones: [
+      { name: 'roof', at: [0, 0, 16, 7.5], outdoors: true, skyline: true, colors: [0x6d76a4, 0x66709c, 0x33365a, 0x8a5a5c, 0xb98a5c, 0x7d5054] },
+      { name: 'dorm', at: [0, 7.5, 10.5, 17.5], colors: [0x9a86b8, 0x8f7bae, 0x3a4678, 0x5f7fc0, 0xffd27a, 0xb8c6ee] },
+      { name: 'hall', at: [10.5, 7.5, 21.5, 17.5], colors: [0xc9a27a, 0xbd966e, 0x59382f, 0xc8504a, 0xfff0c4, 0xf2d2b4] },
+      { name: 'kitchen', at: [21.5, 7.5, 32, 17.5], colors: [0xf0e6d2, 0x9fc6b4, 0x2f4a63, 0x4a9f8a, 0xfff0c4, 0xe6efd2] },
+      { name: 'gym', at: [19.5, 17.5, 32, 24], colors: [0x6f9fc4, 0x6896bb, 0x2f3f6e, 0x4f7be0, 0xffd45e, 0xc0d2f2] },
+      { name: 'gear', at: [19.5, 24, 32, 29.5], colors: [0xa89a88, 0x9c8e7c, 0x4b3a3a, 0xd98a3a, 0xf4f6ff, 0xecd2ae] },
+      { name: 'bay', at: [0, 17.5, 19.5, 29.95], colors: [0x9aa0b8, 0x9298b0, 0x3a3f5c, 0xd2483f, 0xf4f6ff, 0xe6d8d2] },
+      { name: 'street', at: [0, 29.95, 32, 35], outdoors: true, skyline: true, colors: [0x66709a, 0x606a94, 0x33365a, 0x8a5a5c, 0xb98a5c, 0x7d5054] }
+    ],
+    windows: [[1.02, 9.7, 1], [1.02, 14.5, 1], [3.5, 16.98, 2], [15.5, 8.02, 0], [30.98, 13, 3], [2, 28.98, 2], [14, 28.98, 2], [30.98, 26, 3]],
+    signs: [
+      { t: 'Bunks', x: 11.02, y: 2.5, z: 12, face: LEFT, w: 1.5, col: '#b9c8ff' },
+      { t: 'Kitchen', x: 20.98, y: 2.5, z: 12, face: RIGHT, w: 1.7, col: '#9af0d0' },
+      { t: 'Station 4', x: 13.2, y: 2.6, z: 8.03, face: DOWN, w: 2, col: '#ffd45e' },
+      { t: 'Slide to the trucks', x: 5.5, y: 2.6, z: 16.97, face: UP, w: 2.2, col: '#ffd45e' },
+      { t: 'Slide to the gym', x: 25.5, y: 2.6, z: 16.97, face: UP, w: 2.2, col: '#ffd45e' },
+      { t: 'Fire Station', x: 8, y: 2.72, z: 18.03, face: DOWN, w: 4.2, col: '#ff8a70' },
+      { t: 'Upstairs', x: 15.6, y: 2.2, z: 18.03, face: DOWN, w: 1.6, col: '#b9c8ff' },
+      { t: 'Gym', x: 18.98, y: 2.6, z: 22, face: RIGHT, w: 1.1, col: '#8fc0ff' },
+      { t: 'Gear', x: 18.98, y: 2.6, z: 27, face: RIGHT, w: 1.2, col: '#ffb35e' }
+    ],
+    pups: [
+      { name: 'Biscuit', at: [1.7, 16.2], col: 0xffd45e }, { name: 'Pickles', at: [30.2, 16.2], col: 0x7ad98a }, { name: 'Bolt', at: [21.2, 22.6], col: 0x7ab8ff },
+      { name: 'Button', at: [30.3, 28.3], col: 0xff9ac0, from: 2 }        // the littlest one hides behind the lockers
+    ],
+    // warm: seconds for the engine to get going, and bots: how many come for it, both by difficulty
+    engine: { at: [7.5, 23.5], half: [1.5, 3.5], warm: [22, 26, 30], bots: [5, 7, 8], pads: [[29.5, 20.4], [1.7, 18.8], [29.4, 27.9], [17.6, 28.2]], grab: [[9.7, 21.5], [5.3, 21.5], [9.7, 25.5], [5.3, 25.5]] },
+    jobs: [
+      { id: 'pups', text: 'Wake every robot fire pup, in any order', short: 'Wake the fire pups', spot: [1.9, 15.6] },
+      { id: 'photo', from: 1, text: 'Save the chief’s golden helmet', short: 'Save the golden helmet', spot: [16, 13.4] },
+      { id: 'engine', text: 'Start the fire engine', short: 'Start the fire engine', spot: [10.2, 25.5] },
+      { id: 'hold', text: 'Keep the bots off it with the fire hose', short: 'Guard the engine', spot: [10.4, 23.5] },
+      { id: 'exit', text: 'Climb aboard and roll out', short: 'Climb aboard', spot: [10.2, 25.5] }
+    ],
+    brief: 'Madame Wideawake put the station’s robot fire pups in sleep mode so nobody can stop her. Drop in from the roof, slide down the poles and wake them up. Then start the fire engine and grab the hose. Careful: some of those hydrants are not hydrants.',
+    vest: [8.9, 1.0, 13.4], plan: [15.9, 1.1, 12.5], helmet: true, garage: true, outro: 2700,
+    gear: [{ laser: 'popcorn', at: [22.6, 1.0, 9.2] }, { laser: 'prism', at: [21.4, 1.0, 20.5] }],
+    words: {
+      saved: 'The Fire Station is saved!', savedLead: 'Lights on, pups aboard! The bots will wash the fire engine in the morning.',
+      act: 'Take the helmet', acted: 'Got the golden helmet!', use: 'Start the engine', crew: 'The engine needs its whole crew.',
+      power: 'Engine on! Grab the hose and keep the bots off it!', ready: 'The engine is ready! Climb aboard!', locked2: 'The garage opens once the fire engine is warm.', door2: 'The garage is opening'
+    },
+    hints: [
+      { at: [2, 2, 5, 6], keys: 'Walk to the pole to slide down.', touch: 'Walk to the pole to slide down.' },
+      { at: [11, 13, 20, 17], keys: 'The pups can be woken in any order.', touch: 'The pups can be woken in any order.' }
+    ]
   }
 };
 
@@ -727,7 +843,10 @@ let level = null, levelId = '', MAP_W = 0, MAP_H = 0;
 const openDoors = new Set();                                            // letters of the doors that are open
 function setLevel(id) { levelId = id; level = LEVELS[id]; MAP_W = level.map[0].length; MAP_H = level.map.length; openDoors.clear(); }
 const cellAt = (cx, cz) => { if (cz < 0 || cz >= MAP_H || cx < 0 || cx >= MAP_W) return '#'; const c = level.map[cz][cx]; return openDoors.has(c) ? '.' : c; };
-const solidAt = (cx, cz) => cellAt(cx, cz) in TALL;
+// poles and ladders: step on one end and you come out at the other. Bots stay on their own floor and walk around them.
+const linkAt = (cx, cz) => (level.links || []).find(l => Math.floor(l.from[0]) === cx && Math.floor(l.from[1]) === cz);
+const floorOf = z => (level.floors || []).filter(f => z > f).length;
+const solidAt = (cx, cz) => cellAt(cx, cz) in TALL || !!(level.links && linkAt(cx, cz));
 // what blocks the agent: like the bots, except that the agent fits in a tunnel
 const blocksAgent = (cx, cz) => { const c = cellAt(cx, cz); return c !== 'T' && c in TALL; };
 const inTunnel = (x, z, r) => { for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) if (cellAt(cx, cz) === 'T') return true; return false; };
@@ -781,7 +900,8 @@ function findPath(ax, az, bx, bz, solid = solidAt) {
   if (s === g) return [[bx, bz]];
   const from = new Int32Array(MAP_W * MAP_H).fill(-1), q = [s]; from[s] = s;
   for (let i = 0; i < q.length && from[g] < 0; i++) {
-    const cx = q[i] % MAP_W, cz = (q[i] / MAP_W) | 0;
+    const cx = q[i] % MAP_W, cz = (q[i] / MAP_W) | 0, l = solid === guideSolid && level.links && linkAt(cx, cz);
+    if (l) { const n = Math.floor(l.to[1]) * MAP_W + Math.floor(l.to[0]); if (from[n] < 0) { from[n] = q[i]; q.push(n); } continue; }   // the agent's way goes down the pole
     for (const [dx, dz] of DIRS) {
       const n = (cz + dz) * MAP_W + cx + dx;
       if (solid(cx + dx, cz + dz) || from[n] >= 0) continue;
@@ -1040,7 +1160,7 @@ const emit = (kind, o) => fx.push(Object.assign({ kind }, o));           // soun
 
 function resetRound() {
   openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
-  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0 });
+  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0 });
   bots.length = balls.length = fx.length = 0; roundT = 0;
   Object.assign(stats, { pulses: 0, hits: 0, tagged: 0 });
   inp.sneak = false; inp.used = { touch: false, mouse: false, keys: false };
@@ -1048,11 +1168,11 @@ function resetRound() {
   level.bots.filter(b => (b.from || 0) <= diff().rank).forEach(addBot);
 }
 // each kind of bot: hits to fall asleep, walking speed, chasing speed, and how much slower it throws
-const KINDS = { sweeper: { hp: 3, walk: 1.5, chase: 2.5, slow: 1 }, lookout: { hp: 4, walk: 1.6, chase: 2.5, slow: 1 }, roller: { hp: 2, walk: 2.7, chase: 3.9, slow: 1.35 } };
+const KINDS = { sweeper: { hp: 3, walk: 1.5, chase: 2.5, slow: 1 }, lookout: { hp: 4, walk: 1.6, chase: 2.5, slow: 1 }, roller: { hp: 2, walk: 2.7, chase: 3.9, slow: 1.35 }, hydrant: { hp: 2, walk: 1.5, chase: 3, slow: 1.1 } };
 function addBot(s) {
   const i = bots.length, face = s.face !== undefined ? s.face : 0;
   bots.push({
-    id: i, type: s.type, x: s.loop[0][0], z: s.loop[0][1], yaw: face, home: face, post: face, loop: s.loop, leg: 0, ringT: 0, age: 9, hp: KINDS[s.type].hp + diff().tough, mood: 'patrol', seen: 0,
+    id: i, type: s.type, x: s.loop[0][0], z: s.loop[0][1], yaw: face, home: face, post: face, loop: s.loop, leg: 0, ringT: 0, age: 9, hp: KINDS[s.type].hp + diff().tough, mood: s.type === 'hydrant' ? 'hidden' : 'patrol', seen: 0, raid: s.raid || null, on: false,
     t: 0, path: [], pathT: 0, shot: 1.5, lx: 0, lz: 0, flash: 0, sleepT: 0
   });
   return bots[i];
@@ -1071,7 +1191,7 @@ const ASSIST = {
 const AIM_RANGE = 25;
 const aim = { target: null, spot: null, keep: 0, grip: 0 };           // grip: the pull fades in, so the view never lurches
 const assistNow = () => ASSIST[inp.aim ? 'aim' : inp.src];
-const coneNow = () => assistNow().cone * Math.min(1.25, save.assist / 100) * diff().circle * RAD;
+const coneNow = () => assistNow().cone * Math.min(1.25, save.assist / 100) * diff().circle * (gun().push ? 1.4 : 1) * RAD;                 // the hose is forgiving
 const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
 // the part of a bot the agent can see right now: middle first, then head, then wheels
@@ -1084,7 +1204,7 @@ function pickTarget(dt) {
   aim.keep = Math.max(0, aim.keep - dt);
   let best = null, spot = null, score = Infinity;
   if (cone > 0) for (const b of bots) {
-    if (b.mood === 'asleep') continue;
+    if (b.mood === 'asleep' || b.mood === 'hidden') continue;
     const dx = b.x - me.x, dz = b.z - me.z, d = Math.hypot(dx, dz);
     if (d > AIM_RANGE) continue;
     const s = visibleSpot(b); if (!s) continue;
@@ -1116,11 +1236,13 @@ function turnView(dt) {
     if (A.yaw && busy && !away) me.yaw = wrapPi(me.yaw + ey * ease(A.yaw * k * aim.grip, dt));
     if (A.pitch && busy && !(Math.abs(ly) > 1e-4 && Math.sign(ly) !== Math.sign(ep))) me.pitch += ep * ease(A.pitch * k * aim.grip, dt);
   } else if (!inp.aim && inp.src === 'keys') me.pitch *= 1 - ease(4, dt);   // keyboard only: the view levels itself
+  else if (!inp.aim && gun().push && inp.src === 'touch' && !T.look && !ly) me.pitch *= 1 - ease(3, dt);   // the hose levels off by itself between bots
   else if (!inp.aim && inp.src === 'touch' && save.stick === 'turn' && inp.mz && !T.look && !T.fire) me.pitch *= 1 - ease(1.5, dt);   // and gently while a thumb walks
 }
 
 /* ---------- the agent ---------- */
 function moveAgent(dt) {
+  if (me.trip) { rideLink(dt); return; }
   me.low = inp.sneak || inTunnel(me.x, me.z, 0.55);                      // you always duck for a tunnel
   if (me.low && ride.on) hopOff();
   const top = inp.aim ? 0 : ride.on ? RIDE_SPEED : me.low ? 1.9 : 4.2;
@@ -1128,9 +1250,26 @@ function moveAgent(dt) {
   const k = ease(cellAt(Math.floor(me.x), Math.floor(me.z)) === 'I' ? 2.4 : ride.on ? 3.5 : 12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
   me.x += me.vx * dt; me.z += me.vz * dt; slide(me, PLAYER_R, blocksAgent);
   me.eye += ((me.low ? 0.92 : ride.on ? 1.7 : 1.6) - me.eye) * ease(12, dt);
+  const l = level.links && linkAt(Math.floor(me.x), Math.floor(me.z));
+  if (l) { me.trip = { l, t: 0, x: me.x, z: me.z, there: false }; me.vx = me.vz = 0; inp.sneak = me.low = false; emit(l.kind, {}); return; }
   // footsteps: running can be heard, sneaking can't
   const v = Math.hypot(me.vx, me.vz); me.step += v * dt;
   if (me.step > 1.7) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : 3.5); } }
+}
+/* ---------- poles and ladders ----------
+   A pole drops you through the floor and a ladder lifts you through the ceiling. Halfway you change places on the map. */
+const TRIP = 0.45;                                                       // seconds for each half
+function rideLink(dt) {
+  const p = me.trip, l = p.l, down = l.kind === 'pole'; p.t += dt;
+  if (!p.there) {
+    const u = Math.min(1, p.t / TRIP); me.x = lerp(p.x, l.from[0], u * 0.6); me.z = lerp(p.z, l.from[1], u * 0.6); me.eye = lerp(me.eye, down ? 0.1 : 3.1, u * u);
+    if (u >= 1) { p.there = true; p.t = 0; [me.x, me.z] = l.to; me.yaw = l.yaw; me.pitch = 0; aim.target = null; }
+    return;
+  }
+  const u = Math.min(1, p.t / TRIP); me.eye = lerp(down ? 3.1 : 0.1, 1.6, down ? u * u : u);
+  if (u < 1) return;
+  me.trip = null; me.eye = 1.6; me.calm = 1.2; emit('land', {}); if (down) noise(me.x, me.z, 3.5);
+  pups.forEach((q, i) => { if (q.up && !mission.engine) { q.wait = 0.45 * (i + 1); q.go = l.to; q.path = []; } });   // the pups come down after you, one by one
 }
 /* ---------- a dirt bike to ride, on levels that have one ----------
    Hop on with Use, hop off by sneaking (or ducking into a tunnel). Fast, but loud, and slow to turn and stop. */
@@ -1140,7 +1279,7 @@ function resetRide() { const b = level.bike; ride.on = false; if (b) [ride.x, ri
 function hopOff() { Object.assign(ride, { x: me.x, z: me.z, yaw: me.yaw, on: false }); emit('hopOff', {}); }
 
 function noise(x, z, r) {
-  for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
+  for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r && floorOf(b.z) === floorOf(z)) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
 }
 
 /* ---------- one laser gadget, four settings ----------
@@ -1152,12 +1291,13 @@ const LASERS = {
   whisper: { name: 'Whisper', gap: 0.24, heat: 0.13, hit: 1, loud: 1, fan: [0], reach: 60 },
   popcorn: { name: 'Popcorn', gap: 0.11, heat: 0.075, hit: 0.65, loud: 2, fan: [0], reach: 60 },
   prism: { name: 'Prism', gap: 0.62, heat: 0.27, hit: 1, loud: 1.4, fan: [-9, -4.5, 0, 4.5, 9], reach: 9 },
-  stargazer: { name: 'Stargazer', gap: 0.95, heat: 0.4, hit: 3, loud: 1, fan: [0], reach: 60, zoom: 0.36 }
+  stargazer: { name: 'Stargazer', gap: 0.95, heat: 0.4, hit: 3, loud: 1, fan: [0], reach: 60, zoom: 0.36 },
+  hose: { name: 'Fire hose', gap: 0.08, heat: 0, hit: 0.15, loud: 0.6, fan: [0], reach: 9, push: 0.13 }   // only while you guard the fire engine
 };
 const COOL = 0.34, MICE = 2;
 const gear = { has: ['whisper'], now: 'whisper', mice: MICE, mouse: null, got: 0 };
 const gun = () => LASERS[gear.now];
-function resetGear() { gear.has = level.jobs ? ['whisper'] : Object.keys(LASERS); gear.now = 'whisper'; gear.mice = MICE; gear.mouse = null; gear.got = 0; }
+function resetGear() { gear.has = level.jobs ? ['whisper'] : Object.keys(LASERS).filter(k => k !== 'hose'); gear.now = 'whisper'; gear.mice = MICE; gear.mouse = null; gear.got = 0; }
 function pickLaser(i) { const id = gear.has[i]; if (id && id !== gear.now) { gear.now = id; me.wait = Math.max(me.wait, 0.25); emit('swap', { id }); } }
 
 // the wind-up mouse rolls ahead of you, then squeaks until the bots nearby come and look
@@ -1171,7 +1311,7 @@ function updateMouse(dt) {
   m.squeak -= dt;
   if (m.squeak <= 0) {
     m.squeak = 0.8; emit('squeak', {});
-    for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search' || b.mood === 'curious') && Math.hypot(b.x - m.x, b.z - m.z) < 10) { if (b.mood !== 'curious') b.t = 0; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.lx = m.x; b.lz = m.z; }
+    for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search' || b.mood === 'curious') && Math.hypot(b.x - m.x, b.z - m.z) < 10 && floorOf(b.z) === floorOf(m.z)) { if (b.mood !== 'curious') b.t = 0; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.lx = m.x; b.lz = m.z; }
   }
   if (m.t > 9) { gear.mouse = null; emit('fizz', { x: m.x, y: 0.1, z: m.z }); }
 }
@@ -1192,7 +1332,11 @@ function shoot() {
     const c = Math.cos(a * RAD), s = Math.sin(a * RAD), e = [d[0] * c + d[2] * s, d[1], d[2] * c - d[0] * s];
     const wall = rayWorld(me.x, me.eye, me.z, e[0], e[1], e[2], L.reach), h = hitBot(e, wall), t = Math.min(wall, h.t);
     emit('zap', { x: me.x + e[0] * t, y: me.eye + e[1] * t, z: me.z + e[2] * t, hit: !!h.b, id: gear.now, first: i === 0 });
-    if (h.b) { hit = true; zapBot(h.b, h.button, L.hit); }
+    if (h.b) { hit = true; zapBot(h.b, L.push ? false : h.button, L.hit); }
+    if (L.push) {                                                       // water shoves bots back and washes static out of the air
+      if (h.b) { h.b.x += e[0] * L.push; h.b.z += e[2] * L.push; slide(h.b, BOT_R); }
+      for (let k = balls.length - 1; k >= 0; k--) { const p = balls[k]; if (raySphere(me.x, me.eye, me.z, e, p.x, p.y, p.z, 0.45) < t) { emit('fizz', { x: p.x, y: p.y, z: p.z }); balls.splice(k, 1); } }
+    }
   });
   if (hit) stats.hits++;
   if (state === 'play') noise(me.x, me.z, diff().ears * L.loud);
@@ -1212,6 +1356,7 @@ function hitBot(d, max) {
 function zapBot(b, button, hit = 1) {
   if (b.mood === 'asleep') return;
   b.hp -= button ? 9 : hit; b.flash = 1;
+  if (b.mood === 'hidden') emit('surprise', { b });
   if (b.hp > 0.01) { emit('bonk', { b }); if (b.mood !== 'chase') { b.mood = 'chase'; b.t = 0; b.shot = diff().react; emit('alert', { b }); } b.seen = 1; b.lx = me.x; b.lz = me.z; return; }
   b.mood = 'asleep'; b.sleepT = 0; b.seen = 0; emit('sleep', { b, button });
   if (aim.target === b) { aim.target = null; aim.keep = 0; }
@@ -1236,6 +1381,7 @@ function laser(dt) {
 /* ---------- bots ----------
    patrol > curious (?) > chase (!) > search > patrol, and asleep once zapped */
 function botSees(b) {
+  if (me.calm > 0 && b.mood !== 'chase') return 0;                       // a moment to look around after sliding down a pole
   const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz);
   if (d > (me.low ? diff().range * 0.6 : diff().range)) return 0;
   const off = Math.abs(wrapPi(Math.atan2(-dx, -dz) - b.yaw));
@@ -1263,7 +1409,12 @@ function throwStatic(b) {
 function updateBot(b, dt) {
   b.flash = Math.max(0, b.flash - dt * 4); b.t += dt; b.age += dt;
   if (b.mood === 'asleep') { b.sleepT += dt; return; }
+  if (b.mood === 'hidden') {                                             // a pretend hydrant waits until you come close
+    if (Math.hypot(me.x - b.x, me.z - b.z) < 2.7 && !me.calm && canSee(b.x, 0.8, b.z, me.x, me.eye, me.z)) { b.mood = 'chase'; b.t = 0; b.seen = 1; b.lost = 0; b.shot = diff().react + 0.4; b.lx = me.x; b.lz = me.z; emit('surprise', { b }); }
+    return;
+  }
   const see = botSees(b);
+  if (b.raid) { raidEngine(b, see, dt); return; }
   if (see) { b.seen = Math.min(1, b.seen + see * dt); b.lx = me.x; b.lz = me.z; }
   else if (b.mood !== 'chase') b.seen = Math.max(0, b.seen - 0.25 * dt);
   if (b.mood !== 'chase' && b.seen >= 1) { b.mood = 'chase'; b.t = 0; b.shot = diff().react; b.lost = 0; emit('alert', { b }); }
@@ -1290,11 +1441,23 @@ function updateBot(b, dt) {
     if (see && b.shot <= 0) { throwStatic(b); b.shot = diff().gap * KINDS[b.type].slow; }
     if (b.lost > 4) { b.mood = 'search'; b.t = 0; b.home = b.yaw; b.seen = 0.3; }
   }
-  // stay out of walls, other bots and the agent
+  makeRoom(b);
+}
+// stay out of walls, other bots and the agent
+function makeRoom(b) {
   for (const q of bots) if (q !== b) nudge(b, q.x, q.z, BOT_R * 2, 1);
   nudge(b, me.x, me.z, BOT_R + PLAYER_R + 0.1, 1);
   slide(b, BOT_R);
 }
+// a bot sent to stop the fire engine: it heads for the engine, not for you, but throws static on the way
+function raidEngine(b, see, dt) {
+  b.on = engineGap(b.x, b.z) < 1;
+  if (!b.on) walkTo(b, b.raid[0], b.raid[1], KINDS[b.type].walk * 1.1, dt); else turnTo(b, Math.atan2(-(level.engine.at[0] - b.x), 0), 4, dt);
+  b.shot -= dt; if (see && b.shot <= 0) { throwStatic(b); b.shot = diff().gap * 1.5 * KINDS[b.type].slow; }
+  makeRoom(b);
+}
+// how far a spot is from the side of the engine
+function engineGap(x, z) { const E = level.engine; return Math.hypot(Math.max(Math.abs(x - E.at[0]) - E.half[0], 0), Math.max(Math.abs(z - E.at[1]) - E.half[1], 0)); }
 function nudge(b, x, z, r) { const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) { b.x = x + dx / d * r; b.z = z + dz / d * r; } }
 function updateBalls(dt) {
   for (let i = balls.length - 1; i >= 0; i--) {
@@ -1307,11 +1470,22 @@ function updateBalls(dt) {
 }
 
 /* ---------- the mission: jobs, doors, the alarm bell ---------- */
-const mission = { key: false, power: false, photo: false, robot: false, ask: '', vest: false, bell: 0, bells: 0, helpers: 0, sent: false, rest: 0, call: 0, prompt: '', hints: 0, told: 0 };
-const resetMission = () => Object.assign(mission, { key: false, power: false, photo: false, robot: false, ask: '', vest: false, bell: 0, bells: 0, helpers: 0, sent: false, rest: 0, call: 0, prompt: '', hints: 0, told: 0 });
+const FRESH = { key: false, power: false, photo: false, robot: false, ask: '', vest: false, bell: 0, bells: 0, helpers: 0, sent: false, rest: 0, call: 0, prompt: '', hints: 0, told: 0, engine: false, warm: 0, hold: false, came: 0, stalled: false, stalls: 0 };
+const mission = Object.assign({}, FRESH), resetMission = () => { Object.assign(mission, FRESH); resetPups(); };
 const jobs = () => (level.jobs || []).filter(j => (j.from || 0) <= diff().rank);
-const jobDone = id => id === 'exit' || id === 'quiet' ? state === 'won' : mission[id];
+const jobDone = id => id === 'exit' || id === 'quiet' ? state === 'won' : id === 'pups' ? pups.every(p => p.up) : mission[id];
 const jobNow = () => jobs().find(j => !j.rule && !jobDone(j.id)) || null;
+// where a job is right now, and its line on screen: these change while you wake the pups and guard the engine
+function spotOf(j) {
+  if (j.id === 'pups') { const go = p => { const q = findPath(me.x, me.z, p.x, p.z, guideSolid); return q.length || 999; }, left = pups.filter(p => !p.up).map(p => ({ p, d: go(p) })).sort((a, b) => a.d - b.d).map(q => q.p); return left.length ? [left[0].x, left[0].z] : j.spot; }
+  if (j.id === 'hold') { const b = bots.find(q => q.on && q.mood !== 'asleep'); if (b) return [b.x, b.z]; }
+  return j.spot;
+}
+function shortOf(j) {
+  if (j.id === 'pups') return j.short + ' (' + pups.filter(p => p.up).length + ' of ' + pups.length + ')';
+  if (j.id === 'hold') return mission.stalled ? 'Bot on the engine!' : 'Engine warming up: ' + Math.floor(mission.warm * 100) + '%';
+  return j.short;
+}
 const near = (p, r) => Math.hypot(me.x - p[0], me.z - p[p.length - 1]) < r;
 const BELL_TIME = 20, MAX_AWAKE = 8;
 
@@ -1341,34 +1515,55 @@ function tryDoor(letter, ok, why) {
 const pal = { x: 0, z: 0, yaw: 0, path: [], t: 0 };
 function updatePal(dt) {
   if (!mission.robot) { [pal.x, pal.z] = level.robot || [0, 0]; pal.yaw = Math.PI; return; }
-  const d = Math.hypot(me.x - pal.x, me.z - pal.z); pal.t -= dt; if (d < 1.3) return;
-  if (pal.t <= 0) { pal.t = 0.3; pal.path = findPath(pal.x, pal.z, me.x, me.z, blocksAgent); }
-  while (pal.path.length > 1 && Math.hypot(pal.path[0][0] - pal.x, pal.path[0][1] - pal.z) < 0.35) pal.path.shift();
-  const p = pal.path[0]; if (!p) return;
-  const dx = p[0] - pal.x, dz = p[1] - pal.z, l = Math.hypot(dx, dz) || 1, m = Math.min(l, (d > 4 ? 4.6 : 3.4) * dt);
-  pal.x += dx / l * m; pal.z += dz / l * m; pal.yaw = wrapPi(pal.yaw + wrapPi(Math.atan2(-dx, -dz) - pal.yaw) * ease(9, dt)); slide(pal, 0.25, blocksAgent);
+  follow(pal, me, dt);
+}
+function follow(o, lead, dt) {
+  const d = Math.hypot(lead.x - o.x, lead.z - o.z); o.t -= dt; if (d < 1.3) return;
+  if (o.t <= 0) { o.t = 0.3; o.path = findPath(o.x, o.z, lead.x, lead.z, blocksAgent); }
+  while (o.path.length > 1 && Math.hypot(o.path[0][0] - o.x, o.path[0][1] - o.z) < 0.35) o.path.shift();
+  const p = o.path[0]; if (!p) return;
+  const dx = p[0] - o.x, dz = p[1] - o.z, l = Math.hypot(dx, dz) || 1, m = Math.min(l, (d > 4 ? 4.6 : 3.4) * dt);
+  o.x += dx / l * m; o.z += dz / l * m; o.yaw = wrapPi(o.yaw + wrapPi(Math.atan2(-dx, -dz) - o.yaw) * ease(9, dt)); slide(o, 0.25, blocksAgent);
+}
+/* the robot fire pups: woken in any order, then they trot along in a line behind you until they hop on the engine */
+const pups = [];
+function resetPups() {
+  pups.length = 0;
+  for (const q of level.pups || []) if ((q.from || 0) <= diff().rank) pups.push({ name: q.name, col: q.col, x: q.at[0], z: q.at[1], yaw: q.at[0] < 16 ? RIGHT : LEFT, path: [], t: 0, up: 0, wait: 0, go: null, y: 0 });
+}
+function updatePups(dt) {
+  let lead = me;
+  pups.filter(p => p.up).sort((a, b) => a.up - b.up).forEach((p, i) => {
+    if (mission.engine) { const s = [level.engine.at[0], level.engine.at[1] - 2.4 + i * 1.15], k = ease(6, dt); p.x += (s[0] - p.x) * k; p.z += (s[1] - p.z) * k; p.y += (2.02 - p.y) * k; p.yaw = i % 2 ? RIGHT : LEFT; return; }
+    if (p.wait > 0) { p.wait -= dt; if (p.wait <= 0) { [p.x, p.z] = p.go; p.y = 2.4; } return; }
+    p.y = Math.max(0, p.y - 7 * dt);
+    if (!me.trip) follow(p, lead, dt); lead = p;
+  });
+}
+/* guarding the fire engine: it warms up by itself, but not while a bot has its hands on it */
+const ofRank = list => list[diff().rank];
+function guardEngine(dt) {
+  const E = level.engine, all = ofRank(E.bots), secs = ofRank(E.warm), was = mission.stalled;
+  mission.stalled = bots.some(b => b.on && b.mood !== 'asleep'); if (mission.stalled && !was) { mission.stalls++; emit('bark', {}); }
+  if (!mission.stalled) mission.warm = Math.min(1, mission.warm + dt / secs);
+  // the next bot comes once the engine is warm enough, or sooner when none are left
+  const about = bots.filter(b => b.raid && b.mood !== 'asleep').length;
+  if (mission.came < all && about < MAX_AWAKE - 3 && mission.warm * secs > 1 + mission.came * (secs - 6) / all) {
+    const spots = E.pads.filter(p => !near(p, 4)), at = spots[(mission.came * 3 + 1) % spots.length] || E.pads[0], n = mission.came++;
+    const b = addBot({ type: n % 3 === 2 ? 'roller' : 'sweeper', loop: [at], raid: E.grab[n % E.grab.length] }); b.age = 0; b.mood = 'chase'; b.shot = 1.5; emit('raider', { b, first: n === 0 });
+  }
+  if (mission.warm >= 1) { mission.hold = mission.power = true; openDoors.add('X'); emit('ready2', {}); }
 }
 function updateMission(dt) {
-  const L = level, has = id => jobs().some(j => j.id === id); updatePal(dt);
+  const L = level, has = id => jobs().some(j => j.id === id); updatePal(dt); updatePups(dt);
   L.gear.forEach((g, i) => { if (!(gear.got & 1 << i) && near(g.at, 1)) { gear.got |= 1 << i; if (!gear.has.includes(g.laser)) gear.has.push(g.laser); gear.now = g.laser; emit('got', { what: g.laser }); } });
-  if (!mission.key && near(L.key, 1.25)) { mission.key = true; emit('got', { what: 'key' }); }
+  if (L.key && !mission.key && near(L.key, 1.25)) { mission.key = true; emit('got', { what: 'key' }); }
   if (!mission.vest && near(L.vest, 0.9)) { mission.vest = true; me.shield = 50; emit('got', { what: 'vest' }); }
   tryDoor('K', mission.key, L.words.locked); tryDoor('X', mission.power, L.words.locked2 || 'This door runs on the charging station. Shut it down first.');
   // things to use: one at a time, named on screen
-  const [sx, sz] = L.station, dx = Math.max(sx - 1 - me.x, me.x - sx - 1, 0), dz = Math.max(sz - 1 - me.z, me.z - sz - 1, 0);
-  mission.ask = mission.bell && near(L.bell, 1.7) ? 'bell' : !mission.power && Math.hypot(dx, dz) < 1.6 && openDoors.has('K') ? 'power' : !mission.photo && has('photo') && near(L.plan, 1.7) ? 'photo' : !mission.robot && has('robot') && near(L.robot, 1.7) && openDoors.has('K') ? 'robot' : L.bike && !ride.on && !me.low && near([ride.x, ride.z], 1.4) ? 'bike' : '';
-  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', bike: 'Ride the bike', '': '' }[mission.ask];
-  if (inp.use) {
-    if (mission.ask === 'bell') stopBell('hand');
-    else if (mission.ask === 'photo') { mission.photo = true; emit('photo', {}); }
-    else if (mission.ask === 'robot') { mission.robot = true; emit('robot', {}); }
-    else if (mission.ask === 'bike') { ride.on = true; emit('hopOn', {}); }
-    else if (mission.ask === 'power') {
-      mission.power = true; emit('power', {}); stopBell('power');
-      for (const w of L.wave || []) if ((w.from || 0) <= diff().rank) { const b = addBot(w); b.age = 0; }
-    }
-    inp.use = 0;
-  }
+  mission.ask = askNow(has);
+  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', bike: 'Ride the bike', pup: 'Wake the pup', engine: L.words.use, hose: 'Grab the hose', board: 'Climb aboard', '': '' }[mission.ask];
+  if (inp.use) { inp.use = 0; if (useIt()) return; }
   if (mission.bell) {
     mission.bell = Math.max(0, mission.bell - dt); mission.call -= dt;
     if (mission.call <= 0) {                                            // every few seconds the bell tells the bots nearby where to look
@@ -1379,18 +1574,59 @@ function updateMission(dt) {
     if (!mission.bell) { restBell(); emit('bellOff', { how: 'time' }); if (has('quiet')) { finishRound(false, 'bell'); return; } }
   }
   L.hints.forEach((h, i) => { if (!(mission.hints & 1 << i) && me.x > h.at[0] && me.z > h.at[1] && me.x < h.at[2] && me.z < h.at[3]) { mission.hints |= 1 << i; emit('hint', h); } });
-  if (near([L.exit[0], L.exit[1]], L.exit[2])) {
-    const told = why => { if (roundT > mission.told) { mission.told = roundT + 4; emit('locked', { why }); } };
-    if (jobNow().id === 'exit') { if (mission.robot && Math.hypot(pal.x - me.x, pal.z - me.z) > 3.5) told('Wait for your robot friend!'); else finishRound(true); }
-    else if (roundT > 5) told('Not yet. Next job: ' + jobNow().short.toLowerCase() + '.');
+  if (L.engine) {
+    if (mission.engine && !mission.hold) guardEngine(dt);
+    // the hose only reaches around the engine
+    if (gear.now === 'hose' && engineGap(me.x, me.z) > HOSE_REACH) { gear.has = gear.has.filter(k => k !== 'hose'); gear.now = gear.has[gear.has.length - 1]; emit('dropped', {}); }
+    return;
   }
+  if (near([L.exit[0], L.exit[1]], L.exit[2])) {
+    if (jobNow().id === 'exit') { if (mission.robot && Math.hypot(pal.x - me.x, pal.z - me.z) > 3.5) tell('Wait for your robot friend!'); else finishRound(true); }
+    else if (roundT > 5) tell('Not yet. Next job: ' + jobNow().short.toLowerCase() + '.');
+  }
+}
+const HOSE_REACH = 8.5;
+const tell = why => { if (roundT > mission.told) { mission.told = roundT + 4; emit('locked', { why }); } };
+// the one thing within reach that Use would do right now
+function askNow(has) {
+  const L = level;
+  if (L.engine) {
+    if (pups.some(p => !p.up && near([p.x, p.z], 1.5))) return 'pup';
+    if (!mission.photo && has('photo') && near(L.plan, 1.8)) return 'photo';
+    if (engineGap(me.x, me.z) > 1.6) return '';
+    if (mission.hold) return 'board';
+    if (mission.engine) return gear.has.includes('hose') ? '' : 'hose';
+    if (jobNow().id === 'engine') return 'engine';
+    if (roundT > 5) tell(L.words.crew + ' Next job: ' + jobNow().short.toLowerCase() + '.');
+    return '';
+  }
+  const [sx, sz] = L.station, dx = Math.max(sx - 1 - me.x, me.x - sx - 1, 0), dz = Math.max(sz - 1 - me.z, me.z - sz - 1, 0);
+  return mission.bell && near(L.bell, 1.7) ? 'bell' : !mission.power && Math.hypot(dx, dz) < 1.6 && openDoors.has('K') ? 'power' : !mission.photo && has('photo') && near(L.plan, 1.7) ? 'photo' : !mission.robot && has('robot') && near(L.robot, 1.7) && openDoors.has('K') ? 'robot' : L.bike && !ride.on && !me.low && near([ride.x, ride.z], 1.4) ? 'bike' : '';
+}
+function grabHose() { if (!gear.has.includes('hose')) gear.has.push('hose'); gear.now = 'hose'; }
+// do it; true when that finished the round
+function useIt() {
+  const ask = mission.ask;
+  if (ask === 'bell') stopBell('hand');
+  else if (ask === 'photo') { mission.photo = true; emit('photo', {}); }
+  else if (ask === 'robot') { mission.robot = true; emit('robot', {}); }
+  else if (ask === 'bike') { ride.on = true; emit('hopOn', {}); }
+  else if (ask === 'pup') { const p = pups.find(q => !q.up && near([q.x, q.z], 1.5)); p.up = 1 + pups.filter(q => q.up).length; emit('pup', { p, left: pups.filter(q => !q.up).length }); }
+  else if (ask === 'engine') { mission.engine = true; me.energy = 100; grabHose(); emit('engine', {}); }   // the pups top up your energy, too
+  else if (ask === 'hose') { grabHose(); emit('swap', { id: 'hose' }); }
+  else if (ask === 'board') { finishRound(true); return true; }
+  else if (ask === 'power') {
+    mission.power = true; emit('power', {}); stopBell('power');
+    for (const w of level.wave || []) if ((w.from || 0) <= diff().rank) { const b = addBot(w); b.age = 0; }
+  }
+  return false;
 }
 
 /* one step of the game; dt is seconds */
 function update(dt) {
   if (state !== 'play') return;
-  roundT += dt;
-  readInput(dt); pickTarget(dt); turnView(dt); moveAgent(dt); updateMouse(dt); laser(dt);
+  roundT += dt; me.calm = Math.max(0, me.calm - dt);
+  readInput(dt); pickTarget(dt); turnView(dt); moveAgent(dt); updateMouse(dt); if (!me.trip) laser(dt);
   for (const b of bots) { if (state !== 'play') return; updateBot(b, dt); }
   if (state === 'play' && level.jobs) updateMission(dt);
   if (state === 'play') updateBalls(dt);
@@ -1459,7 +1695,7 @@ function bikeParts(col) {
   return parts;
 }
 const BIKE_COLORS = [0xe8574f, 0x5b8df0, 0x4fb38a, 0xf2b63c, 0x9a78e0];
-const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f] };
+const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f], hydrant: [0xd2483f, 0xf4f6ff] };
 const pictures = [];                                                     // signs with words: drawn again once the font has loaded
 function signPicture(text, col) {
   const paint = g => { g.clearRect(0, 0, 512, 128); g.fillStyle = 'rgba(16,24,66,.92)'; g.fillRect(4, 8, 504, 112); g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 12, 496, 104); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '74px Anton, Impact, sans-serif'; g.fillText(text, 256, 68, 470); };
@@ -1467,6 +1703,7 @@ function signPicture(text, col) {
   pictures.push(() => { paint(c.getContext('2d')); t.needsUpdate = true; }); return t;
 }
 const SCREEN = new THREE.PlaneGeometry(0.46, 0.29), BUTTON = ball(0.1), SHADE = new THREE.PlaneGeometry(1.3, 1.3);
+let costume = null;
 function makeBot(type) {
   const [main, trim] = BOT_LOOK[type], s = new Shape(), g = new THREE.Group(), body = new THREE.Group();
   if (type === 'roller') s.add(ball(0.36, 16), at(0, 0.36, 0), toy(0x43326b)).add(drum(0.365, 0.365, 0.12, 18), at(0, 0.36, 0, 0, 0, Math.PI / 2), toy(trim));   // rides on one big ball
@@ -1483,7 +1720,37 @@ function makeBot(type) {
   const shade = new THREE.Mesh(SHADE, new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.012;
   const icon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); icon.scale.set(0.42, 0.42, 1); icon.visible = false;
   body.add(mesh, screen, button); g.add(body, shade, icon); world.add(g);
+  if (type === 'hydrant') { if (!costume) costume = mix(hydrantParts()); const c = costume.clone(); g.add(c); g.userData.costume = c; }
   return { g, body, mesh, screen, button, icon, mood: '' };
+}
+
+/* a fire hydrant: the real ones just stand there, and a Hydrant bot wears one as a costume */
+const hydrantParts = () => { const H = Math.PI / 2; return [[drum(0.3, 0.32, 0.1, 16), at(0, 0.05, 0), 0xb53a32], [drum(0.22, 0.24, 0.56, 16), at(0, 0.36, 0), 0xe0544a], [drum(0.28, 0.28, 0.07, 16), at(0, 0.66, 0), 0xf4f6ff], [ball(0.23, 14), at(0, 0.68, 0), 0xe0544a], [drum(0.06, 0.08, 0.1, 8), at(0, 0.92, 0), 0xf4f6ff],
+  [drum(0.09, 0.09, 0.14, 10), at(0.27, 0.46, 0, 0, 0, H), 0xf4f6ff], [drum(0.09, 0.09, 0.14, 10), at(-0.27, 0.46, 0, 0, 0, H), 0xf4f6ff], [drum(0.12, 0.12, 0.12, 12), at(0, 0.44, -0.25, H), 0xf4f6ff]]; };
+/* a robot fire pup: boxy body, screen for a face, floppy ears and a little helmet. Nose toward -z. */
+function makePup(col) {
+  const g = new THREE.Group(), body = new THREE.Group(), tail = mix([[drum(0.025, 0.04, 0.24, 8), at(0, 0.1, 0.04, 0.5), 0x2a3158], [ball(0.05, 8), at(0, 0.22, 0.1), 0xe8574f]]);
+  const legs = []; for (const x of [-0.13, 0.13]) for (const z of [-0.17, 0.17]) legs.push([drum(0.05, 0.06, 0.2, 8), at(x, 0.1, z), 0x2a3158]);
+  const mesh = mix([...legs, [box(0.36, 0.26, 0.54), at(0, 0.31, 0), col], [box(0.38, 0.08, 0.2), at(0, 0.36, 0.02), 0xf4f6ff], [box(0.38, 0.32, 0.3), at(0, 0.6, -0.3), col], [box(0.33, 0.24, 0.03), at(0, 0.6, -0.455), 0x1a2350], [box(0.07, 0.24, 0.16), at(-0.23, 0.6, -0.28, 0, 0, -0.2), 0x59407c], [box(0.07, 0.24, 0.16), at(0.23, 0.6, -0.28, 0, 0, 0.2), 0x59407c],
+    [drum(0.24, 0.26, 0.04, 16), at(0, 0.77, -0.28), 0xd2483f], [ball(0.19, 14), at(0, 0.78, -0.28), 0xe0544a], [box(0.1, 0.12, 0.03), at(0, 0.86, -0.46), 0xffd45e]]);
+  const screen = new THREE.Mesh(SCREEN, new THREE.MeshBasicMaterial({ map: faceTex.asleep })); screen.scale.set(0.66, 0.74, 1); screen.position.set(0, 0.6, -0.475); screen.rotation.y = Math.PI;
+  const glow = new THREE.Sprite(glowMat(col)); glow.scale.set(1.5, 1.5, 1); glow.position.y = 0.5;
+  tail.position.set(0, 0.4, 0.26); body.add(mesh, screen, tail); body.scale.setScalar(1.2); g.add(body, glow); return { g, body, screen, tail, glow };
+}
+/* the fire engine, nose toward +z. It's one moving piece, so it can roll out at the end. */
+function makeEngine() {
+  const H = Math.PI / 2, red = 0xd9443b, dark = 0x8f2c2c, white = 0xf4f6ff, steel = 0xb9c4e0, glass_ = 0x7fc4ee, parts = [
+    [box(2.6, 1.35, 4.5), at(0, 1.15, -1.1), red], [box(2.64, 0.14, 6.86), at(0, 0.95, 0), white], [box(2.6, 0.5, 2.2), at(0, 0.75, 2.3), red], [box(2.5, 1.05, 1.9), at(0, 1.5, 2.2), red], [box(2.3, 0.62, 1.94), at(0, 1.62, 2.24), glass_], [box(2.52, 0.12, 2), at(0, 2.08, 2.2), white],
+    [box(2.62, 0.3, 0.2), at(0, 0.48, 3.42), steel], [box(1.1, 0.5, 0.08), at(0, 0.9, 3.42), dark], [box(1.5, 0.12, 0.3), at(0, 2.2, 2.5), 0x23284e], [box(2.3, 0.1, 4.2), at(0, 1.86, -1.1), dark]];
+  for (const x of [-0.9, 0.9]) parts.push([ball(0.15, 10), at(x, 0.85, 3.42), 0xffe9a8]);
+  for (const s of [-1, 1]) {
+    for (const z of [-2.2, 2.0]) parts.push([drum(0.5, 0.5, 0.3, 18), at(s * 1.2, 0.5, z, 0, 0, H), 0x23284e], [drum(0.24, 0.24, 0.34, 14), at(s * 1.2, 0.5, z, 0, 0, H), steel]);
+    for (const z of [-2.6, -1.4, -0.2]) parts.push([box(0.05, 0.62, 1), at(s * 1.31, 1.42, z), steel], [box(0.07, 0.05, 0.4), at(s * 1.32, 1.42, z), 0x23284e]);
+    parts.push([new THREE.TorusGeometry(0.26, 0.07, 8, 18), at(s * 1.34, 1.42, 0.85, 0, H), 0xffd45e], [box(0.06, 0.06, 4.2), at(s * 0.45, 2.02, -1.1), steel]);
+  }
+  for (let i = 0; i < 9; i++) parts.push([box(0.9, 0.05, 0.06), at(0, 2.02, -3 + i * 0.47), steel]);
+  const g = new THREE.Group(), glow = c => { const s = new THREE.Sprite(glowMat(c)); s.scale.set(1.5, 1.5, 1); return s; }, lights = [-0.55, 0.55].map((x, i) => { const s = glow(i ? 0x6f93ea : 0xff7a5c), b = mix([[box(0.42, 0.2, 0.26), at(0, 0, 0), i ? 0x5b8df0 : 0xe8574f]]); b.position.set(x, 2.32, 2.5); s.position.set(x, 2.4, 2.5); g.add(b, s); return s; });
+  g.add(mix(parts)); return { g, lights };
 }
 
 const botView = [];
@@ -1495,7 +1762,7 @@ function viewFor(i, type) {                                             // bots 
 /* ---------- levels: walls, floors and furniture, with lamp light baked in ---------- */
 const DEFAULT_COLORS = [0x8f9bc4, 0x7683b0, 0x3d4a86, 0x5a69ad, 0xf0a94e, 0x9aa8dc];
 const TOYS = [0xe8574f, 0xf2b63c, 0x4fb38a, 0x5b8df0, 0xd77bd0];
-const SCENERY = 'KXBNQJ';                                               // squares drawn as things, not as blocks
+const SCENERY = 'KXBNQJMRU';                                               // squares drawn as things, not as blocks
 const CHUNK = 8;                                                        // meters per mesh: only the ones in view get drawn
 const lightMemo = new Map();
 function lightAt(x, y, z, n) {
@@ -1514,7 +1781,7 @@ function lightAt(x, y, z, n) {
 }
 function buildLevel() {
   const shapes = new Map();
-  const chunk = (x, z) => { const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK); if (!shapes.has(k)) shapes.set(k, new Shape()); return shapes.get(k); };
+  const chunk = (x, z) => { const k = floorOf(z) + ',' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK); if (!shapes.has(k)) shapes.set(k, new Shape()); return shapes.get(k); };
   const lit = (q, n, k) => { const l = lightAt(q[0], q[1], q[2], n); return [Math.min(1, k[0] * l[0]), Math.min(1, k[1] * l[1]), Math.min(1, k[2] * l[2])]; };
   const face = (a, b, c, d, n, col) => { const k = hex(col); chunk((a[0] + c[0]) / 2, (a[2] + c[2]) / 2).quad(a, b, c, d, lit(a, n, k), lit(b, n, k), lit(c, n, k), lit(d, n, k)); };
   // round things (bears, lamps, machine parts) use one lamp-light value for the spot they stand on
@@ -1533,6 +1800,12 @@ function buildLevel() {
     const c = level.map[z][x]; if (c === '#' || isOut(x + 0.5, z + 0.5)) continue;
     const y = c === 'T' ? TUNNEL_H : ROOM_H; face([x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1], [0, -1, 0], c === 'T' ? 0x5b8df0 : 0x4a5688);
   }
+  // a roof at night: over the low wall there's a skyline instead of walls
+  const skyline = (P, x, z, dx, dz) => {
+    const k = x * 7 + z * 13, tall = 1 + (k % 5) * 0.32, q = (u0, u1, y0, y1, col) => { const c = hex(col); chunk(x, z).quad(P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1), c, c, c, c); };
+    q(0, 1, tall, ROOM_H, 0x0b1230); q(0, 1, 0, tall, k % 2 ? 0x1c2756 : 0x222f63);
+    for (let i = 0; i < 2; i++) for (let y = 0.9; y < tall - 0.25; y += 0.4) if ((k + i * 3 + Math.round(y * 10)) % 3) q(0.18 + i * 0.4, 0.38 + i * 0.4, y, y + 0.2, (k + i) % 4 ? 0xe0a95e : 0x3a4c8c);
+  };
   // sides of every block that touch open floor
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
     const c = level.map[z][x], h = TALL[c]; if (!h || SCENERY.includes(c)) continue;
@@ -1551,6 +1824,7 @@ function buildLevel() {
         face(P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1), n, col);
       };
       if (c === '#' && oc === 'T') strip(0, TUNNEL_H, (x + z) % 2 ? 0xe8574f : 0x4fb38a);
+      else if (c === '#' && zoneAt(x + 0.5 + dx * 0.6, z + 0.5 + dz * 0.6) && zoneAt(x + 0.5 + dx * 0.6, z + 0.5 + dz * 0.6).skyline) skyline((u, y) => [lerp(e[0][0], e[1][0], u), y, lerp(e[0][1], e[1][1], u)], x, z, dx, dz);
       else if (c === '#' || c === 'T') {
         const k = zoneColors(x + 0.5 + dx * 0.6, z + 0.5 + dz * 0.6);
         strip(0, 0.4, k[2]); strip(0.4, 1.1, k[3]); strip(1.1, 1.2, k[4]); strip(1.2, 2.2, k[5]); strip(2.2, 3.2, k[5]);
@@ -1564,6 +1838,7 @@ function buildLevel() {
         strip(0, 2.1, 0x5f7fae);
         for (let k = 0; k < 3; k++) { const y = 0.1 + k * 0.68; strip(y - 0.07, y, 0xe9f4ff, 0, 1, 0.02); for (let j = 0; j < 3; j++) { const r = (x * 5 + z * 11 + k * 3 + j * 7) % 5; strip(y, y + 0.36, [0xffb3cc, 0xfff0c4, 0x9be3c4, 0xc08a5a, 0xc9b2ff][r], 0.05 + j * 0.32, 0.05 + j * 0.32 + 0.26, 0.015); strip(y + 0.36, y + 0.43, 0xffffff, 0.03 + j * 0.32, 0.33 + j * 0.32, 0.02); } }
       }
+      else if (c === 'V') { strip(0, 0.8, 0x7d5054); strip(0.66, 0.8, 0xb9a8a0, 0, 1, 0.03); strip(0.3, 0.34, 0x6a4348, 0, 1, 0.01); }
       else if (c === 'Y') { strip(0, 0.9, 0xd9a94e); for (let k = 0; k < 4; k++) strip(0.1 + k * 0.2, 0.16 + k * 0.2, k % 2 ? 0xf0c874 : 0xc08f3a, 0, 1, 0.01); strip(0, 0.9, 0xb5613d, 0.24, 0.3, 0.018); strip(0, 0.9, 0xb5613d, 0.7, 0.76, 0.018); }
       else if (c === 'G') { strip(0, 1.9, 0x343d78); strip(0.15, 0.3, 0xffc15e, 0, 1, 0.015); strip(1.6, 1.75, 0xffc15e, 0, 1, 0.015); strip(0.45, 1.45, 0x232a5c, 0.12, 0.88, 0.015); }
       else {
@@ -1574,7 +1849,7 @@ function buildLevel() {
         }
       }
     }
-    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff, Y: 0xf0c874 }[c] || 0x59639c);
+    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff, Y: 0xf0c874, V: 0xcbbab2 }[c] || 0x59639c);
     // a few loose things on tables, picked by position so they're always the same
     const r = (x * 5 + z * 3) % 7, cx = x + 0.5, cz = z + 0.5;
     if (c === 'W' && r < 5) { prop(cx - 0.2, cz, box(0.22, 0.16, 0.22), at(cx - 0.2, 1.03, cz, 0, r), TOYS[r]); if (r % 2) prop(cx + 0.22, cz, ball(0.1, 8), at(cx + 0.22, 1.05, cz + 0.1), TOYS[(r + 2) % 5]); }
@@ -1598,6 +1873,30 @@ function buildLevel() {
     const cx = x + 1, turn = new THREE.Matrix4().makeRotationY(z % 2 ? 0 : Math.PI).setPosition(cx, 0.1, cz);
     prop(cx, cz, box(1.9, 0.12, 0.5), at(cx, 0.06, cz), 0x59639c); for (const [g, m, col] of bikeParts(BIKE_COLORS[(x + z) % 5])) prop(cx, cz, g, turn.clone().multiply(m), col);
   }
+  // bunk beds (two squares each) and real hydrants
+  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
+    const c = level.map[z][x], cz = z + 0.5;
+    if (c === 'U') for (const [g, m, col] of hydrantParts()) prop(x + 0.5, cz, g, new THREE.Matrix4().makeTranslation(x + 0.5, 0, cz).multiply(m), col);
+    if (c !== 'M' || level.map[z][x - 1] === 'M' && (x - level.map[z].indexOf('M')) % 3) continue;
+    const cx = x + 1, B = (w, h, d, dx, y, dz, col) => prop(cx, cz, box(w, h, d), at(cx + dx, y, cz + dz), col);
+    for (const sx of [-0.93, 0.93]) for (const sz of [-0.42, 0.42]) B(0.08, 1.7, 0.08, sx, 0.85, sz, 0x8a5a3c);
+    for (const [y, col] of [[0.42, 0xe8574f], [1.28, 0x5b8df0]]) { B(1.9, 0.12, 0.9, 0, y - 0.08, 0, 0x8a5a3c); B(1.8, 0.16, 0.82, 0, y + 0.05, 0, 0xf4f6ff); B(1.25, 0.18, 0.86, 0.26, y + 0.06, 0, (x + z) % 2 ? col : 0x4fb38a); B(0.36, 0.14, 0.6, -0.66, y + 0.16, 0, 0xfff0c4); }
+  }
+  // fire poles and ladders, with the hole at one end and the way out at the other
+  for (const l of level.links || []) {
+    const disc = (x, y, z, r, col, up) => { const g = new THREE.CircleGeometry(r, 24); chunk(x, z).add(g, at(x, y, z, up ? -Math.PI / 2 : Math.PI / 2), () => hex(col)); }, [ax, az] = l.from, [bx, bz] = [l.to[0] + Math.sin(l.yaw) * 0.6, l.to[1] + Math.cos(l.yaw) * 0.6], R = Math.PI / 2;   // you land just in front of the pole
+    if (l.kind === 'pole') {
+      const top = isOut(ax, az) ? 2.3 : ROOM_H, gold = 0xffd45e;
+      disc(ax, 0.012, az, 0.62, 0xffc15e, true); disc(ax, 0.018, az, 0.5, 0x080c22, true); prop(ax, az, drum(0.055, 0.055, top, 10), at(ax, top / 2, az), gold);
+      if (top < ROOM_H) prop(ax, az, ball(0.11, 10), at(ax, top, az), 0xe8574f);
+      disc(bx, ROOM_H - 0.012, bz, 0.62, 0xffc15e, false); disc(bx, ROOM_H - 0.02, bz, 0.5, 0x080c22, false); prop(bx, bz, drum(0.055, 0.055, ROOM_H, 10), at(bx, ROOM_H / 2, bz), gold); prop(bx, bz, drum(0.5, 0.5, 0.06, 20), at(bx, 0.03, bz), 0x5b8df0);
+    } else {
+      disc(ax, ROOM_H - 0.012, az, 0.5, 0x080c22, false); disc(ax, 0.012, az, 0.56, 0x66ffd6, true); disc(ax, 0.016, az, 0.48, 0x8d95b4, true);
+      for (const s of [-0.26, 0.26]) prop(ax, az, box(0.07, ROOM_H, 0.07), at(ax + s, ROOM_H / 2, az - 0.36), 0xffc15e);
+      for (let y = 0.3; y < ROOM_H; y += 0.36) prop(ax, az, drum(0.03, 0.03, 0.5, 8), at(ax, y, az - 0.36, 0, 0, R), 0xf4f6ff);
+      disc(bx, 0.012, bz, 0.56, 0x8d95b4, true); disc(bx, 0.016, bz, 0.46, 0x59639c, true);
+    }
+  }
   // giant stuffed bears
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) if (level.map[z][x] === 'B') {
     const cx = x + 0.5, cz = z + 0.5, fur = 0xd79a5e, soft = 0xf5d9ae, P = (r, dx, y, dz, col, n = 12) => prop(cx, cz, ball(r, n), at(cx + dx, y, cz + dz), col);
@@ -1615,27 +1914,27 @@ function buildLevel() {
   // tall windows with a night sky; side 0 faces down the map, 1 faces right, 2 faces up
   const sky = v => v > 2.2 ? hex(0x3f62c4) : hex(0x6f93ea);
   for (const [x, z, side] of level.windows) for (const [a, b] of [[-0.62, -0.03], [0.03, 0.62]]) for (const [y0, y1] of [[1.35, 1.95], [2.0, 2.7]]) {
-    const P = (u, y) => side === 1 ? [x, y, z - u] : [side === 2 ? x - u : x + u, y, z], lamp = side === 0 && isOut(x, z), c0 = lamp ? hex(0xffb95e) : sky(y0), c1 = lamp ? hex(0xffe2a6) : sky(y1);   // from the street, shop windows glow
+    const P = (u, y) => side === 1 ? [x, y, z - u] : side === 3 ? [x, y, z + u] : [side === 2 ? x - u : x + u, y, z], lamp = side === 0 && isOut(x, z), c0 = lamp ? hex(0xffb95e) : sky(y0), c1 = lamp ? hex(0xffe2a6) : sky(y1);   // from the street, shop windows glow
     chunk(x, z).quad(P(a, y0), P(b, y0), P(b, y1), P(a, y1), c0, c0, c1, c1);
   }
   const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  for (const s of shapes.values()) { const m = s.mesh(); m.material = mat; g.add(m); }
+  for (const [k, s] of shapes) { const m = s.mesh(); m.material = mat; m.userData.floor = parseInt(k, 10); g.add(m); }
   // stars and a moon over whatever is outdoors
-  const sky_ = level.zones.find(q => q.outdoors);
-  if (sky_) {
-    const oz = (sky_.at[1] + sky_.at[3]) / 2;
+  const skies = level.zones.filter(q => q.outdoors);
+  if (skies.length) {
+    const oz = (skies[0].at[1] + skies[skies.length - 1].at[3]) / 2;
     const st = new Shape(); for (let i = 0; i < 46; i++) { const a = i * 2.4, y = 9 + (i * 7) % 16, r = 26, q = 0.07 + (i % 3) * 0.04; st.add(box(q, q, q), at(MAP_W / 2 + Math.cos(a) * r, y, oz + Math.sin(a) * r), () => hex(0xdfe8ff)); }
     st.add(ball(1.5, 18), at(MAP_W + 18, 12, oz), () => hex(0xfff0c4)); const m = st.mesh(); m.material = mat; m.frustumCulled = false; g.add(m);
   }
   for (const q of level.signs) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.w * 0.25), new THREE.MeshBasicMaterial({ map: signPicture(q.t, q.col), transparent: true }));
-    m.position.set(q.x, q.y, q.z); m.rotation.y = q.face + Math.PI; g.add(m);
+    m.position.set(q.x, q.y, q.z); m.rotation.y = q.face + Math.PI; m.userData.floor = floorOf(q.z); g.add(m);
   }
   lightMemo.clear(); g.userData.mat = mat; return g;
 }
 
 // what each laser setting looks like: lens and beam color, then beam width
-const LASER_LOOK = { whisper: [0x59ffd0, 1], popcorn: [0xffc94a, 0.7], prism: [0xff8ee0, 0.8], stargazer: [0x8fc0ff, 1.7] };
+const LASER_LOOK = { whisper: [0x59ffd0, 1], popcorn: [0xffc94a, 0.7], prism: [0xff8ee0, 0.8], stargazer: [0x8fc0ff, 1.7], hose: [0x8fdcff, 3] };
 
 /* ---------- mission things that move or change: doors, key, vest, bell, charger, exit ---------- */
 const mix = (list, col) => { const s = new Shape(); for (const [g, m, c] of list) s.add(g, m, toy(c || col)); return s.mesh(); };
@@ -1645,24 +1944,28 @@ function buildProps() {
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
     const c = L.map[z][x]; if (c !== 'K' && c !== 'X') continue;
     const across = /[#X]/.test(L.map[z][x - 1]) && /[#X]/.test(L.map[z][x + 1]);    // does the wall run left to right here?
-    const col = c === 'K' ? 0xe07a4f : 0x4f7be0, m = mix([[box(1, 3.2, 0.24), at(0, 1.6, 0), col], [box(0.8, 1.1, 0.28), at(0, 2.1, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [box(0.8, 0.9, 0.28), at(0, 0.75, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [ball(0.1), at(0.33, 1.3, 0.15), 0xffd45e], [ball(0.1), at(0.33, 1.3, -0.15), 0xffd45e]]);
+    const col = c === 'K' ? 0xe07a4f : 0x4f7be0; let m = mix([[box(1, 3.2, 0.24), at(0, 1.6, 0), col], [box(0.8, 1.1, 0.28), at(0, 2.1, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [box(0.8, 0.9, 0.28), at(0, 0.75, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [ball(0.1), at(0.33, 1.3, 0.15), 0xffd45e], [ball(0.1), at(0.33, 1.3, -0.15), 0xffd45e]]);
+    if (L.garage && c === 'X') m = mix([0, 1, 2, 3].flatMap(i => [[box(1, 0.78, 0.2), at(0, 0.4 + i * 0.8, 0), i % 2 ? 0xe6e9f6 : 0xf4f6ff], [box(1, 0.05, 0.24), at(0, 0.02 + i * 0.8, 0), 0xb0b8d8], ...(i === 2 ? [[box(0.7, 0.4, 0.22), at(0, 2, 0), 0x3f62c4]] : [])]));
     m.position.set(x + 0.5, 0, z + 0.5); if (!across) m.rotation.y = H; g.add(m); p.doors.push({ m, letter: c, x: x + 0.5, z: z + 0.5, across, u: 0 });
   }
   const glow = (col, size) => { const s = new THREE.Sprite(glowMat(col)); s.scale.set(size, size, 1); return s; };
-  p.key = new THREE.Group(); p.key.add(mix([[new THREE.TorusGeometry(0.13, 0.045, 8, 16), at(0, 0.16, 0), 0xffd45e], [box(0.07, 0.34, 0.06), at(0, -0.14, 0), 0xffd45e], [box(0.14, 0.06, 0.06), at(0.08, -0.27, 0), 0xffd45e], [box(0.11, 0.06, 0.06), at(0.07, -0.15, 0), 0xffd45e]]), glow(0xffb84a, 1));
-  p.key.position.set(...L.key);
+  if (L.key) { p.key = new THREE.Group(); p.key.add(mix([[new THREE.TorusGeometry(0.13, 0.045, 8, 16), at(0, 0.16, 0), 0xffd45e], [box(0.07, 0.34, 0.06), at(0, -0.14, 0), 0xffd45e], [box(0.14, 0.06, 0.06), at(0.08, -0.27, 0), 0xffd45e], [box(0.11, 0.06, 0.06), at(0.07, -0.15, 0), 0xffd45e]]), glow(0xffb84a, 1));
+  p.key.position.set(...L.key); g.add(p.key); }
   p.vest = new THREE.Group(); p.vest.add(mix([[box(0.42, 0.44, 0.18), at(0, 0, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(-0.15, 0.3, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(0.15, 0.3, 0), 0x5b8df0], [box(0.44, 0.08, 0.2), at(0, -0.1, 0), 0xffd45e]]), glow(0x5b8df0, 1.1));
-  p.vest.position.set(...L.vest);
+  p.vest.position.set(...L.vest); g.add(p.vest);
   // Madame Wideawake's plan: a rolled-out sheet with a moon crossed out
   p.plan = new THREE.Group(); if (L.book) p.plan.add(mix([[box(0.4, 0.1, 0.5), at(0, 0, 0), 0xfff0c4], [box(0.44, 0.03, 0.54), at(0, 0.06, 0), 0xe58aa4], [box(0.44, 0.03, 0.54), at(0, -0.06, 0), 0xe58aa4], [ball(0.08), at(0, 0.09, -0.04), 0xffffff], [box(0.05, 0.02, 0.2), at(0, 0.085, 0.12), 0xe0a565]]), glow(0xffb3cc, 1.3));
   else if (L.trophy) p.plan.add(mix([[drum(0.2, 0.09, 0.28, 16), at(0, 0.2, 0), 0xffd45e], [drum(0.04, 0.04, 0.16, 8), at(0, 0, 0), 0xffd45e], [box(0.26, 0.12, 0.26), at(0, -0.12, 0), 0x59407c], [new THREE.TorusGeometry(0.09, 0.025, 8, 14), at(0.2, 0.22, 0), 0xffd45e], [new THREE.TorusGeometry(0.09, 0.025, 8, 14), at(-0.2, 0.22, 0), 0xffd45e]]), glow(0xffb84a, 1.3));
+  else if (L.helmet) p.plan.add(mix([[drum(0.3, 0.34, 0.05, 20), at(0, -0.02, 0), 0xffc53d], [ball(0.24, 16), at(0, 0, 0), 0xffd45e], [box(0.05, 0.1, 0.42), at(0, 0.2, 0), 0xf0a92e], [box(0.16, 0.2, 0.04), at(0, 0.12, 0.25, -0.2), 0xe8574f]]), glow(0xffb84a, 1.4));
   else { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: picture(256, 192, g => { g.fillStyle = '#2f55b8'; g.fillRect(0, 0, 256, 192); g.strokeStyle = 'rgba(255,255,255,.28)'; for (let i = 16; i < 256; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(24, 92, 56, 66); g.strokeRect(96, 66, 60, 92); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(198, 54, 27, 0, 7); g.fill(); g.strokeStyle = '#ff7a5c'; g.lineWidth = 9; g.beginPath(); g.moveTo(166, 86); g.lineTo(230, 22); g.stroke(); }) })); sheet.rotation.x = -0.9; p.plan.add(sheet, glow(0x7aa5ff, 1.3)); }
   p.plan.position.set(...L.plan); p.plan.rotation.y = Math.PI; g.add(p.plan);   // faces the way you walk up to it
-  // charging station: a glowing core on top and coils on the front
   p.mouse = mix([[ball(0.13, 12), at(0, 0.12, 0), 0xc9d3f2], [ball(0.09, 10), at(0, 0.1, -0.13), 0xc9d3f2], [ball(0.06, 8), at(-0.08, 0.24, -0.08), 0xffb3cc], [ball(0.06, 8), at(0.08, 0.24, -0.08), 0xffb3cc], [ball(0.03, 6), at(0, 0.11, -0.22), 0xe8574f], [box(0.03, 0.14, 0.03), at(0, 0.28, 0.06), 0xffd45e], [box(0.15, 0.07, 0.03), at(0, 0.36, 0.06), 0xffd45e]]);
+  g.add(p.mouse);
   if (L.robot) { p.pal = makeBot('pal'); world.remove(p.pal.g); p.pal.g.scale.setScalar(0.62); p.pal.icon.visible = false; g.add(p.pal.g); }
   // laser settings lying around: a lens in that setting's color
   p.gear = L.gear.map(q => { const m = new THREE.Group(), col = LASER_LOOK[q.laser][0]; m.add(mix([[drum(0.15, 0.15, 0.09, 18), at(0, 0, 0, H), col], [drum(0.19, 0.19, 0.05, 18), at(0, 0, 0, H), 0xf4f6ff], [box(0.06, 0.13, 0.06), at(0, -0.22, 0), 0xe8574f]]), glow(col, 1)); m.position.set(...q.at); g.add(m); return m; });
+  if (L.engine) { p.engine = makeEngine(); p.engine.g.position.set(L.engine.at[0], 0, L.engine.at[1]); g.add(p.engine.g); p.pups = L.pups.map(q => { const v = makePup(q.col); g.add(v.g); return v; }); for (const q of L.engine.pads) { const m = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc15e })); m.rotation.x = -H; m.position.set(q[0], 0.02, q[1]); g.add(m); } return p; }
+  // charging station: a glowing core on top and coils on the front
   p.core = new THREE.Mesh(drum(0.34, 0.42, 0.7, 16), new THREE.MeshBasicMaterial({ color: 0x66ffe0 })); p.core.position.set(L.station[0], 2.25, L.station[1]);
   p.coreGlow = glow(0x59ffd0, 2.6); p.coreGlow.position.copy(p.core.position); p.lever = mix([[box(0.12, 0.44, 0.12), at(0, 0.2, 0), 0xf4f6ff], [ball(0.12), at(0, 0.45, 0), 0xe8574f]]);
   p.lever.position.set(L.station[0], 0.85, L.station[1] + 1.1); if (L.book) p.core.scale.set(1, 0.7, 1);
@@ -1675,25 +1978,43 @@ function buildProps() {
   // the way out: the agent's scooter by a glowing ring
   p.exit = new THREE.Mesh(new THREE.RingGeometry(L.exit[2] - 0.16, L.exit[2], 32), new THREE.MeshBasicMaterial({ color: 0x66ffd6 })); p.exit.rotation.x = -H; p.exit.position.set(L.exit[0], 0.02, L.exit[1]);
   const sc = mix([[drum(0.2, 0.2, 0.09), at(-0.45, 0.2, 0, H), 0x2a3158], [drum(0.2, 0.2, 0.09), at(0.45, 0.2, 0, H), 0x2a3158], [box(0.8, 0.1, 0.24), at(0, 0.27, 0), 0x3fb7a4], [box(0.4, 0.34, 0.24), at(0.36, 0.5, 0), 0x3fb7a4], [box(0.44, 0.09, 0.26), at(0.36, 0.71, 0), 0xf0c49c], [box(0.08, 0.8, 0.1), at(-0.42, 0.62, 0, 0, 0, -0.16), 0x3fb7a4], [box(0.07, 0.07, 0.6), at(-0.36, 1.04, 0), 0x2a3158], [ball(0.1), at(-0.52, 0.88, 0), 0xffe2a6]]);
-  sc.position.set(L.exit[0] + 1.3, 0, L.exit[1] - 0.9); g.add(p.key, p.vest, p.core, p.coreGlow, p.lever, p.mouse, p.bell, p.pad, p.exit, sc);
+  sc.position.set(L.exit[0] + 1.3, 0, L.exit[1] - 0.9); g.add(p.core, p.coreGlow, p.lever, p.bell, p.pad, p.exit, sc);
   return p;
 }
 function drawProps(dt) {
   const p = props; if (!level.jobs) return;
   const t = clock;
-  p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05;
-  p.plan.visible = jobs().some(j => j.id === 'photo') && !((level.book || level.trophy) && mission.photo); p.plan.children[1].visible = !mission.photo;
+  if (p.key) { p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05; }
+  p.plan.visible = jobs().some(j => j.id === 'photo') && !((level.book || level.trophy || level.helmet) && mission.photo); p.plan.children[1].visible = !mission.photo;
   p.gear.forEach((m, i) => { m.visible = !(gear.got & 1 << i); m.rotation.y = t * 1.8; });
   const mo = gear.mouse; p.mouse.visible = !!mo; if (mo) { p.mouse.position.set(mo.x, Math.abs(Math.sin(t * 14)) * (mo.t > 1.6 ? 0.05 : 0.015), mo.z); p.mouse.rotation.y = mo.yaw + (mo.t > 1.6 ? Math.sin(t * 5) * 0.5 : 0); }
   if (p.pal) { const on = jobs().some(j => j.id === 'robot'); p.pal.g.visible = on; p.pal.g.position.set(pal.x, 0, pal.z); p.pal.body.rotation.y = pal.yaw; p.pal.body.position.y = mission.robot ? Math.abs(Math.sin(t * 6)) * 0.05 : 0; p.pal.screen.material.map = faceTex[mission.robot ? 'patrol' : 'curious']; p.pal.button.material.color.setHex(mission.robot ? 0x66ffe0 : 0xffd45e); }
   p.vest.visible = !mission.vest; p.vest.rotation.y = t * 1.4;
+  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); if ((level.bike || level.garage) && d.letter === 'X') { d.m.scale.y = 1 - d.u * 0.92; d.m.position.y = ROOM_H * d.u * 0.92; } else d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }   // a garage door rolls up, the others slide
+  if (p.engine) { drawEngine(p, t, dt); return; }
   p.coreGlow.visible = !mission.power; p.core.material.color.setHex(mission.power ? 0x2b3568 : 0x66ffe0); p.coreGlow.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.5); p.pad.material.color.setHex(mission.power ? 0x3a4a86 : 0xffc15e);
   p.lever.rotation.x += ((mission.power ? 2.2 : 0.3) - p.lever.rotation.x) * ease(8, dt);
   if (p.wheel) { p.spin = lerp(p.spin === undefined ? 3 : p.spin, mission.power ? 0 : 3, ease(1.2, dt)); p.wheel.rotation.z -= p.spin * dt; }
   if (p.bike) { p.bike.visible = !ride.on; p.bike.position.set(ride.x, 0, ride.z); p.bike.rotation.y = ride.yaw + Math.PI / 2; }
   p.bellGlow.visible = mission.bell > 0; p.bellGlow.material.opacity = 0.4 + 0.3 * Math.sin(t * 6);   // about one soft pulse a second
   p.exit.visible = mission.power; p.exit.scale.setScalar(1 + 0.04 * Math.sin(t * 3));
-  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); if (level.bike && d.letter === 'X') { d.m.scale.y = 1 - d.u * 0.92; d.m.position.y = ROOM_H * d.u * 0.92; } else d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }   // a garage door rolls up, the others slide
+}
+/* the fire engine and its pups */
+let out_ = 0;                                                            // seconds since you climbed aboard
+function drawEngine(p, t, dt) {
+  p.engine.g.visible = floorOf(me.z) === floorOf(level.engine.at[1]); const on = mission.engine, z = level.engine.at[1] + out_ * out_ * 0.68;
+  p.engine.g.position.set(level.engine.at[0] + (on ? Math.sin(t * 41) * 0.006 : 0), 0, z);
+  p.engine.lights.forEach((s, i) => { s.visible = on; s.material.opacity = 0.45 + 0.35 * Math.sin(t * 5 + i * Math.PI); });   // under one soft pulse a second
+  p.pups.forEach((v, i) => {
+    const q = pups[i]; v.g.visible = !!q && !(q.wait > 0) && floorOf(q.z) === floorOf(me.z); if (!q) return;
+    v.g.position.set(q.x, q.y, q.z + (on ? z - level.engine.at[1] : 0)); v.body.rotation.set(0, q.yaw, 0); v.body.position.y = q.up ? Math.abs(Math.sin(t * 7 + i)) * 0.05 : Math.sin(t * 1.6 + i) * 0.008;
+    v.screen.material.map = faceTex[q.up ? 'patrol' : 'asleep']; v.tail.rotation.z = q.up ? Math.sin(t * 13 + i) * 0.5 : 0; v.glow.visible = !q.up; v.glow.material.opacity = 0.3 + 0.12 * Math.sin(t * 2.2);
+  });
+}
+// once the round is won you ride in the front seat, out through the garage door
+function rollOut(dt) {
+  if (state !== 'won' || !level.engine) { out_ = 0; return; }
+  out_ += dt; const [x, z] = level.engine.at; me.x += (x - me.x) * ease(9, dt); me.z = lerp(me.z, z + 3.6 + out_ * out_ * 0.68, ease(12, dt)); me.eye += (1.95 - me.eye) * ease(8, dt); me.yaw += wrapPi(DOWN - me.yaw) * ease(8, dt); me.pitch *= 1 - ease(8, dt);
 }
 
 /* ---------- show a level; each one is built once and kept ---------- */
@@ -1728,6 +2049,8 @@ const gadget = new THREE.Group();
 }
 // handlebars, while you ride
 const bars = mix([[box(0.62, 0.035, 0.035), at(0, 0, 0), 0x23284e], [box(0.13, 0.055, 0.055), at(-0.3, 0, 0), 0xff7a2a], [box(0.13, 0.055, 0.055), at(0.3, 0, 0), 0xff7a2a], [box(0.2, 0.16, 0.03), at(0, 0.03, -0.05, -0.3), 0xf4f6ff], [box(0.12, 0.03, 0.035), at(0, 0.03, -0.03, -0.3), 0xe8574f]]); hands.add(bars);
+// the fire hose nozzle, while you guard the engine
+const hoseView = mix([[drum(0.05, 0.075, 0.26, 16), at(0, 0, -0.1, -Math.PI / 2), 0xffd45e], [drum(0.085, 0.085, 0.05, 16), at(0, 0, 0.04, Math.PI / 2), 0xf4f6ff], [drum(0.075, 0.085, 0.5, 16), at(0.02, -0.06, 0.28, Math.PI / 2 - 0.25), 0xe0544a], [box(0.04, 0.16, 0.05), at(0, -0.1, 0), 0x23284e], [ball(0.085), at(0.012, -0.09, 0.1), 0xf0c49c]]); hands.add(hoseView);
 const flash = new THREE.Sprite(glowMat(0x7dffe0)); flash.scale.set(0.22, 0.22, 1); hands.add(flash);
 let kick = 0, sway = 0, bobX = 0, bobY = 0;
 
@@ -1745,14 +2068,19 @@ const tmp = new THREE.Vector3();
 function draw(dt) {
   const zoom = inp.aim && state === 'play' ? gun().zoom || 0.6 : 1, f = fov * zoom;
   cam.fov += (f - cam.fov) * ease(16, dt); cam.updateProjectionMatrix();
-  cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
+  rollOut(dt); cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
 
   clock += dt; drawProps(dt);
+  const here = floorOf(me.z); if (level.floors) for (const m of room.children) if (m.userData.floor !== undefined) m.visible = m.userData.floor === here;   // the other floors can't be seen, so don't draw them
   for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
   bots.forEach((b, i) => {
     const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
-    v.g.position.set(b.x, 0, b.z); v.g.visible = true; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
+    v.g.position.set(b.x, 0, b.z); v.g.visible = floorOf(b.z) === here; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
+    if (b.type === 'hydrant') {                                          // the costume pops up and off when it's found out
+      const c = v.g.userData.costume, hid = b.mood === 'hidden'; c.userData.u = hid ? 0 : Math.min(1, (c.userData.u || 0) + dt * 2.5); const u = c.userData.u;
+      c.visible = u < 1; c.position.set(0, u * 1.9, 0); c.rotation.set(u * 2.4, b.yaw, 0); c.scale.setScalar(1 - u * 0.6); v.body.visible = !hid; if (hid) { c.scale.set(1 + 0.012 * Math.sin(clock * 5), 1, 1); v.icon.visible = false; v.mood = 'hidden'; return; }
+    }
     const mood = b.mood === 'search' ? 'curious' : b.mood;
     if (v.mood !== mood) {
       v.mood = mood; v.screen.material.map = faceTex[mood]; v.button.material.color.setHex(asleep ? 0x3a4a86 : mood === 'chase' ? 0xff7a5c : mood === 'curious' ? 0xffd45e : 0x66ffe0);
@@ -1762,6 +2090,7 @@ function draw(dt) {
     v.icon.position.set(0, 1.92 + (asleep ? Math.sin(b.sleepT * 1.6) * 0.07 : 0), 0);
   });
   ballView.forEach((m, i) => { const p = balls[i]; m.visible = !!p; if (p) { m.position.set(p.x, p.y, p.z); m.rotation.set(p.t * 9, p.t * 7, 0); } });
+  drawWater(dt);
   for (const b of beams) if (b.visible) { b.userData.t += dt; const u = 1 - b.userData.t / 0.15; if (u <= 0) b.visible = false; else { b.material.opacity = u; b.scale.x = b.scale.y = (0.008 + 0.014 * u) * b.userData.wide; } }
   for (const s of sparks) if (s.visible) { s.userData.t += dt; const u = s.userData.t / 0.28; if (u >= 1) s.visible = false; else { s.scale.setScalar(s.userData.size * (0.5 + u)); s.material.opacity = 1 - u; } }
 
@@ -1769,11 +2098,12 @@ function draw(dt) {
   kick = Math.max(0, kick - dt * 6); const v = Math.hypot(me.vx, me.vz) / 4.2; sway += v * dt * 9;
   bobX = Math.sin(sway) * 0.008 * v; bobY = -Math.abs(Math.cos(sway)) * 0.011 * v;
   // when the store is saved, its lights go down for the night
-  if (room) { const w = state === 'won' && level.jobs ? 0.38 : 1, c = room.userData.mat.color; const q = c.r + (w - c.r) * ease(2.2, dt); c.setRGB(q, q, lerp(1, q, 0.8)); }
+  if (room) { const w = state === 'won' && level.jobs ? level.engine ? 0.8 : 0.38 : 1, c = room.userData.mat.color; const q = c.r + (w - c.r) * ease(2.2, dt); c.setRGB(q, q, lerp(1, q, 0.8)); }
   const hand = save.lefty ? -1 : 1, narrow = Math.min(1, W / H), in_ = inp.aim ? 0.35 : 1;
   gadget.position.set(hand * (0.23 * in_ * (0.5 + 0.5 * narrow)) + bobX, (inp.aim ? -0.25 : -0.2) + bobY + kick * 0.01, -0.62 + kick * 0.04); gadget.scale.set(hand * 0.62, 0.62, 0.62);
   gadget.rotation.set(0.07 + kick * 0.08, hand * 0.1 * in_, 0);
   flash.position.set(gadget.position.x - hand * 0.015, gadget.position.y + 0.012, gadget.position.z - 0.17); flash.material.opacity = kick * 0.75; flash.visible = kick > 0.02;
+  hoseView.visible = gear.now === 'hose'; gadget.visible = !hoseView.visible && !(state === 'won' && level.engine); if (hoseView.visible) { hoseView.position.copy(gadget.position); hoseView.scale.copy(gadget.scale); hoseView.rotation.set(0.05, hand * 0.08, 0); }
   gadget.userData.lens.material.color.setHex(me.hot ? 0xff7a5c : me.heat > 0.75 ? 0xff9a5c : LASER_LOOK[gear.now][0]);
   bars.visible = ride.on; if (ride.on) { bars.position.set(0, -0.31 + Math.sin(clock * 38) * 0.0015, -0.72); bars.rotation.z = clamp(-inp.mx * 0.12, -0.12, 0.12); }
   handCam.updateProjectionMatrix();
@@ -1782,16 +2112,32 @@ function draw(dt) {
   if (state === 'play' || state === 'pause') { renderer.clearDepth(); renderer.render(hands, handCam); }
 }
 renderer.info.autoReset = false;
+// water from the hose: a stream of blobs that arcs a little and splashes where it lands
+const drops = pool(14, () => new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), new THREE.MeshBasicMaterial({ color: 0xa8e4ff, transparent: true, opacity: 0.85 })));
+let nextDrop = 0;
+function showWater(o) {
+  const hand = save.lefty ? -1 : 1, d = drops[nextDrop++ % drops.length];
+  tmp.set(hand * 0.2, -0.2, -0.8).applyEuler(cam.rotation); d.userData = { t: 0, a: [me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z], b: [o.x, o.y, o.z], hit: o.hit }; d.visible = true;
+}
+function drawWater(dt) {
+  for (const d of drops) if (d.visible) {
+    const q = d.userData, l = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]); q.t += dt * 16 / Math.max(1, l);
+    if (q.t >= 1) { d.visible = false; spark(...q.b, q.hit ? 0.8 : 0.45, 0x8fdcff); continue; }
+    d.position.set(lerp(q.a[0], q.b[0], q.t), lerp(q.a[1], q.b[1], q.t) + Math.sin(q.t * Math.PI) * 0.12, lerp(q.a[2], q.b[2], q.t)); d.scale.setScalar(0.7 + q.t * 1.3); d.rotation.set(q.t * 9, q.t * 5, 0);
+  }
+}
 
 // a pulse just fired: show it leaving the gadget's lens
 function showPulse(o) {
-  if (o.first) kick = 1;
+  if (o.id === 'hose') showWater(o);
+  else spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, LASER_LOOK[o.id][0]);
+  if (o.first && o.id !== 'hose') kick = 1;
   const look = LASER_LOOK[o.id];
   // the gadget is drawn with its own lens, so a wider view needs the beam to start farther out
   const b = beams[nextBeam++ % beams.length], hand = save.lefty ? -1 : 1, wide = Math.tan(cam.fov * RAD / 2) / Math.tan(59 * RAD / 2);
   tmp.set(hand * (inp.aim ? 0.09 : 0.24 * (0.5 + 0.5 * Math.min(1, W / H))), -0.2, -0.95); tmp.x *= wide; tmp.y *= wide; tmp.applyEuler(cam.rotation); b.position.set(me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z);
   tmp.set(o.x, o.y, o.z); const l = b.position.distanceTo(tmp); b.lookAt(2 * b.position.x - o.x, 2 * b.position.y - o.y, 2 * b.position.z - o.z); b.scale.set(0.03, 0.03, l);
-  b.userData.t = 0; b.userData.wide = look[1]; b.visible = true; b.material.opacity = 1; b.material.color.setHex(look[0]); spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, look[0]);
+  b.userData.t = 0; b.userData.wide = look[1]; b.visible = true; b.material.opacity = 1; b.material.color.setHex(look[0]);
 }
 
 /* ======================================================================
@@ -1815,6 +2161,7 @@ function tone(type, f0, f1, len, vol, wait = 0) {
 const SOUND = {
   zap: e => {
     if (!e.first) return;
+    if (e.id === 'hose') { tone('sawtooth', 420 + Math.random() * 300, 180, 0.09, 0.035); return; }
     if (e.id === 'popcorn') tone('triangle', 1100, 500, 0.07, 0.34);
     else if (e.id === 'prism') [900, 1130, 1350].forEach((f, i) => tone('sine', f * 1.4, f * 0.5, 0.26, 0.17, i * 0.015));
     else if (e.id === 'stargazer') { tone('sine', 2600, 300, 0.4, 0.3); tone('triangle', 1300, 1900, 0.22, 0.1, 0.05); }
@@ -1850,14 +2197,22 @@ Object.assign(SOUND, {
   hopOn: () => { tone('sawtooth', 60, 170, 0.45, 0.14); tone('square', 45, 120, 0.4, 0.07, 0.1); },
   hopOff: () => tone('sawtooth', 140, 45, 0.3, 0.1),
   purr: () => tone('sawtooth', 88, 104, 0.24, 0.07),
-  hint: () => tone('sine', 740, 740, 0.12, 0.1)
+  hint: () => tone('sine', 740, 740, 0.12, 0.1),
+  pole: () => tone('sine', 1100, 240, 0.8, 0.14),
+  ladder: () => [0, 1, 2, 3].forEach(i => tone('triangle', 300 + i * 70, 280 + i * 70, 0.06, 0.16, i * 0.17)),
+  land: () => tone('sine', 120, 55, 0.14, 0.26),
+  surprise: () => { tone('square', 300, 1200, 0.16, 0.12); tone('triangle', 1400, 900, 0.18, 0.18, 0.14); },
+  bark: () => [0, 0.16].forEach(w => { tone('square', 480, 300, 0.09, 0.12, w); tone('triangle', 700, 380, 0.09, 0.2, w); }),
+  pup: () => { [0, 0.15].forEach(w => tone('square', 560, 340, 0.09, 0.12, w)); [659, 880, 1175].forEach((f, i) => tone('triangle', f, f, 0.16, 0.22, 0.34 + i * 0.08)); },
+  engine: () => { tone('sawtooth', 45, 130, 1.1, 0.16); tone('square', 38, 90, 1, 0.08, 0.1); [740, 988, 740, 988].forEach((f, i) => tone('sine', f, f, 0.26, 0.12, 0.5 + i * 0.27)); },
+  ready2: () => { tone('sine', 180, 420, 0.7, 0.2); [740, 988, 740, 988].forEach((f, i) => tone('sine', f, f, 0.24, 0.16, i * 0.25)); }
 });
 /* tiptoe music: plucked strings while you sneak, and a music box that hurries when a bot is after you */
 const PLUCK = [0, null, 7, null, 3, null, 7, 10, 0, null, 8, null, 5, 3, 2, null], BOXY = [12, 15, 19, 15, 24, 19, 15, 19, 12, 15, 20, 15, 23, 20, 17, 14];
 const music = { next: 0, i: 0 };
 function playMusic() {
   if (!ac || save.mute || !save.music || state !== 'play') { music.next = 0; return; }
-  const chased = mission.bell > 0 || bots.some(b => b.mood === 'chase'), beat = chased ? 0.17 : 0.27, now = ac.currentTime;
+  const chased = mission.bell > 0 || (mission.engine && !mission.hold) || bots.some(b => b.mood === 'chase'), beat = chased ? 0.17 : 0.27, now = ac.currentTime;
   if (!music.next || music.next < now) music.next = now + 0.05;
   while (music.next < now + 0.12) {
     const k = music.i++ % 32, n = PLUCK[k % 16], base = k < 16 ? 110 : 98, at_ = music.next - now, hz = s => base * Math.pow(2, s / 12);
@@ -1886,10 +2241,10 @@ function hud(dt) {
   put('energy', Math.ceil(me.energy), v => { $('energy').style.transform = 'scaleX(' + v / 100 + ')'; $('energyN').textContent = v; $('energyBox').classList.toggle('low', v <= 30); });
   put('heat', Math.round(me.heat * 50), v => { $('heat').style.transform = 'scaleX(' + v / 50 + ')'; });
   put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); });
-  put('gun', me.hot ? 'Cooling down' : gun().name + ' laser', v => { $('heatT').textContent = v; });
-  put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v; $('bSwap').classList.toggle('ready', !!v); });
+  put('gun', me.hot ? 'Cooling down' : gun().name + (gear.now === 'hose' ? '' : ' laser'), v => { $('heatT').textContent = v; });
+  put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v === 'Fire hose' ? 'Hose' : v; $('bSwap').classList.toggle('ready', !!v); });
   put('mice', level.jobs ? gear.mice : 0, v => { $('miceTag').hidden = !v; $('miceTag').textContent = v + (v === 1 ? ' mouse' : ' mice'); $('bMouse').classList.toggle('ready', !!v); });
-  if (level.jobs) { const j = jobNow(); put('left', j ? j.short : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
+  if (level.jobs) { const j = jobNow(); put('left', j ? shortOf(j) : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
   else put('left', bots.filter(b => b.mood !== 'asleep').length, v => { $('left').textContent = v + (v === 1 ? ' bot awake' : ' bots awake'); });
   put('guide', !!level.jobs, v => { $('guide').hidden = !v; });
   put('bellTag', mission.bell > 0, v => { $('bellTag').hidden = !v; });
@@ -1907,10 +2262,10 @@ function pointer(dt, job) {
   if (!job) return;
   guideT -= dt;
   if (guideT <= 0) {
-    guideT = 0.4; const path = findPath(me.x, me.z, job.spot[0], job.spot[1], guideSolid);
+    guideT = 0.4; const spot = spotOf(job), path = findPath(me.x, me.z, spot[0], spot[1], guideSolid);
     // aim for the farthest step along the way that the agent could walk straight to
-    guideTo = path[0] || job.spot; for (const q of path) { if (!canSee(me.x, 0.6, me.z, q[0], 0.6, q[1])) break; guideTo = q; }
-    let d = 0, a = [me.x, me.z]; for (const q of path) { d += Math.hypot(q[0] - a[0], q[1] - a[1]); a = q; }
+    guideTo = path[0] || spot; for (const q of path) { if (!canSee(me.x, 0.6, me.z, q[0], 0.6, q[1])) break; guideTo = q; }
+    let d = 0, a = [me.x, me.z]; for (const q of path) { const s = Math.hypot(q[0] - a[0], q[1] - a[1]); d += s > 2 ? 3 : s; a = q; }   // a pole or ladder counts as one floor, 3 meters
     put('dist', Math.round(d), v => { $('dist').textContent = v + ' m'; });
   }
   const a = wrapPi(Math.atan2(-(guideTo[0] - me.x), -(guideTo[1] - me.z)) - me.yaw); put('arrow', Math.round(-a / RAD / 5) * 5, v => { $('arrow').style.transform = 'rotate(' + v + 'deg)'; });
@@ -1931,6 +2286,13 @@ function playEvents() {
     if (e.kind === 'swap') toast(LASERS[e.id].name);
     if (e.kind === 'robot') toast('Your new friend will follow you. Walk it out!');
     if (e.kind === 'hopOn') toast(touchOn ? 'Hang on! Tap Sneak to hop off.' : 'Hang on! C hops off.');
+    if (e.kind === 'surprise') { spark(e.b.x, 1.1, e.b.z, 1.6, 0xffd45e); toast('That hydrant is a bot!'); }
+    if (e.kind === 'pup') { spark(e.p.x, 0.7, e.p.z, 1.6, e.p.col); toast(e.p.name + ' is awake! ' + (e.left ? e.left + (e.left === 1 ? ' more pup' : ' more pups') + ' to find.' : 'That is the whole crew.')); }
+    if (e.kind === 'engine') toast(level.words.power);
+    if (e.kind === 'raider' && e.first) toast('Here they come! Water pushes them back.');
+    if (e.kind === 'bark') toast('A bot is stopping the engine! Spray it.');
+    if (e.kind === 'dropped') toast('That’s as far as the hose goes. Grab it again at the engine.');
+    if (e.kind === 'ready2') toast(level.words.ready);
     if (e.kind === 'locked') toast(e.why);
     if (e.kind === 'door') toast(e.letter === 'K' ? level.words.door : level.words.door2 || 'Alley door open');
     if (e.kind === 'power') { toast(level.words.power); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
@@ -1957,7 +2319,7 @@ function card(kind) {
   $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, one building at a time.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? level.words.savedLead + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest setting there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box ' + bellAt() + ', or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
   $('start').textContent = { menu: m ? 'See the briefing' : 'Start training', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
   $('second').hidden = kind !== 'pause';
-  $('home').hidden = kind === 'menu';
+  $('home').hidden = kind === 'menu'; $('moreGames').hidden = kind !== 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
   $('diffs').hidden = kind !== 'menu'; showDiffs();
   $('jobsBox').hidden = !m || (kind !== 'brief' && kind !== 'pause'); if (m) jobList($('jobsList'));
@@ -1988,13 +2350,13 @@ function finishRound(won, why = '') {
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
-    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], ['Times the bell rang', String(mission.bells)]] : []),
+    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
     ['Frames per second', p ? p.avg + ' (slowest moments ' + p.low + ')' : 'too short to tell']];
   $('results').replaceChildren(...rows.map(r => { const d = document.createElement('div'); for (const [i, t] of r.entries()) { const s = document.createElement(i ? 'b' : 'span'); s.textContent = t; d.append(s); } return d; }));
   // a beat to enjoy it before the card covers the room
-  const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? (level.jobs ? 1800 : 900) : 500);
+  const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? level.outro || (level.jobs ? 1800 : 900) : 500);
 }
 $('start').addEventListener('click', e => mainButton(e.detail > 0));
 $('second').addEventListener('click', e => startRound(e.detail > 0));
@@ -2006,7 +2368,7 @@ for (const id in DIFFS) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.diff = id; b.textContent = DIFFS[id].name; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => setDiff(id)); $('diffRow').append(b);
 }
-for (const id of ['toystore', 'icecream', 'bikeshop', 'training']) {
+for (const id of ['toystore', 'icecream', 'bikeshop', 'firestation', 'training']) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.level = id; b.textContent = LEVELS[id].short; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => chooseLevel(id)); $('levelRow').append(b);
 }
@@ -2080,9 +2442,9 @@ const makeSigns = () => { signTex = { huh: sign('?', '#ffd45e'), alert: sign('!'
 if (document.fonts && document.fonts.load) document.fonts.load('110px Anton').then(makeSigns, makeSigns); else makeSigns();
 requestAnimationFrame(frame);
 
-/* online_core.js 1.2 (sha256 eb008e406632) from github.com/dirtMXflight/arcade-online */
+/* online_core.js 1.3 (sha256 263114923222) from github.com/dirtMXflight/arcade-online */
 /* ======================================================================
-   Shared online layer (online_core.js), core version 1.2
+   Shared online layer (online_core.js), core version 1.3
    Used by Sky Spangled (v16 and later) and Dust Devil MX (v9 and later).
    Source of truth: https://github.com/dirtMXflight/arcade-online
    ----------------------------------------------------------------------
@@ -2762,6 +3124,12 @@ function pickerHtml() {
 /* A game can replace any of these screen texts with its own wording (GAME.text[key]: a string of trusted
    HTML, or a function given the current pilot). A game that sets none gets exactly the defaults below. */
 const tx = (key, def, me) => { const o = GAME.text && GAME.text[key]; return typeof o === 'function' ? o(me) : typeof o === 'string' ? o : def; };
+/* The way back to the arcade, right under Play now. It copies the menu's own More games link (address, tip and
+   whether it opens a new tab), so a game without one simply doesn't show it. */
+function moreGamesHtml() {
+  const a = $('moreGames'); if (!a) return '';
+  return '<a class="go ghost" id="olMore" href="' + escapeHtml(a.href) + '"' + (a.target ? ' target="' + escapeHtml(a.target) + '" rel="noopener"' : '') + ' data-tip="' + escapeHtml(a.dataset.tip || '') + '">More games</a>';
+}
 function renderOnline(keepInputs) {
   const el = $('olBody'), msg = olMsg ? '<p class="olmsg">' + escapeHtml(olMsg) + '</p>' : '', t = GAME.term;
   if (keepInputs && el.querySelector('input')) { const m = el.querySelector('.olmsg'); if (m) m.textContent = olMsg; else el.insertAdjacentHTML('afterbegin', msg); return; }
@@ -2797,7 +3165,7 @@ function renderOnline(keepInputs) {
     const boards = myBoards();
     // Play now comes first: a new rider lands here after claiming a name, and kids shouldn't have to hunt for Back at the bottom
     h = '<div class="olname">' + escapeHtml(me.name) + '</div>' +
-      B('olPlay', tx('playBtn', 'Play now'), 'olplay', tx('playTip', 'Start ' + t.Playing.toLowerCase() + '. Your race times go on the Everyone leaderboard')) +
+      B('olPlay', tx('playBtn', 'Play now'), 'olplay', tx('playTip', 'Start ' + t.Playing.toLowerCase() + '. Your race times go on the Everyone leaderboard')) + moreGamesHtml() +
       '<div class="olsec">Your boards</div><ul class="oldev">' + boards.map(b => '<li>' + escapeHtml(b.name) + (b.public ? ' <i>(everyone can see)</i>' :
         ' <button class="rbtn" data-leave="' + escapeHtml(b.id) + '" type="button" data-tip="Leave this board and remove your times from it">Leave</button>') + '</li>').join('') + '</ul>' +
       B('olJoinB', 'Join a special board', 'ghost', 'Have a code from your family or friends? Join their private board') +

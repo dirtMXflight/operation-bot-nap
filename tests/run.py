@@ -344,9 +344,9 @@ def t_levels(b):
 def t_gear(b):
     p = open_page(b)
     r = p.evaluate("""() => { const o = {}; const shots = id => { fresh(); park([[17.5, 8.5]]); me.x = me.z = 1.6; gear.now = id; keys.add('Space'); let hot = 0; run(12, 60, () => { if (me.hot && !hot) hot = roundT; }); keys.clear(); return +hot.toFixed(1); };
-      o.hot = Object.keys(LASERS).map(shots);
+      o.hot = Object.keys(LASERS).filter(i => i !== 'hose').map(shots);
       const sleep = (id, dist) => { fresh(); park([[10.5, 14.5 - dist], [17.5, 8.5]]); bots[0].hp = 3; gear.now = id; let t = 0; inp.src = 'mouse'; run(6, 60, () => { me.x = 10.5; me.z = 14.5; bots[0].x = 10.5; bots[0].z = 14.5 - dist; me.energy = 100; face(10.5, .8, 14.5 - dist); inp.tap = 1; if (!t && bots[0].mood === 'asleep') t = roundT; }); return +t.toFixed(2); };
-      o.near = Object.keys(LASERS).map(i => sleep(i, 2)); o.far = Object.keys(LASERS).map(i => sleep(i, 9.5)); return o; }""")
+      o.near = Object.keys(LASERS).filter(i => i !== 'hose').map(i => sleep(i, 2)); o.far = Object.keys(LASERS).filter(i => i !== 'hose').map(i => sleep(i, 9.5)); return o; }""")
     check("every laser setting overheats if you hold it", all(1.5 < x < 9 for x in r["hot"]), r["hot"])
     check("Prism is best up close and no use far away; Popcorn is quick at range; one Stargazer pulse does it", r["near"][2] < r["near"][0] and r["far"][2] == 0 and 0 < r["far"][1] < r["far"][0] and 0 < r["far"][3] <= .05, r)
     k = p.evaluate("""() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = [gear.has.join()]; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.1); o.push(gear.now); [me.x, me.z] = [22.6, 12.3]; run(.1); o.push(gear.has.join(), gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.4); o.push(gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2' })); o.push(gear.now); return o; }""")
