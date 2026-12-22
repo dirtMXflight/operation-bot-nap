@@ -2,7 +2,7 @@
 """Checks for the feel test. Builds the game, then plays it in headless Chrome.
 
     pip install playwright pillow
-    python3 tests/run.py [name ...]        names: rules aim keys touch mouse level levels gear mission shop bikes phone shopphone bikesphone layout speed
+    python3 tests/run.py [name ...]        names: rules aim keys touch mouse level levels gear mission shop bikes fire phone shopphone bikesphone firephone menu layout speed
 
 The game clock is stepped by hand, so results don't depend on this computer's speed.
 """
@@ -28,6 +28,7 @@ window.fresh = id => { openLevel(id || 'training'); startRound(false); loopOn = 
 // clear stage: the agent stands mid-room looking up the map, and only the listed bots are awake
 window.park = list => { me.x = 10.5; me.z = 14.5; me.yaw = me.pitch = 0; bots.forEach((b, i) => { const p = list[i]; if (p) { b.x = p[0]; b.z = p[1]; b.loop = [[p[0], p[1]]]; b.type = 'lookout'; b.leg = 0; b.hp = 3; b.mood = 'patrol'; b.seen = 0; } else b.mood = 'asleep'; }); };
 window.face = (x, y, z) => { me.yaw = Math.atan2(-(x - me.x), -(z - me.z)); me.pitch = Math.atan2(y - me.eye, Math.hypot(x - me.x, z - me.z)); };
+window.press = c => dispatchEvent(new KeyboardEvent('keydown', { code: c }));
 window.offBy = (x, z) => Math.abs(wrapPi(Math.atan2(-(x - me.x), -(z - me.z)) - me.yaw)) / RAD;
 """
 
@@ -226,8 +227,8 @@ def t_layout(b):
         wide = p.evaluate("() => { $('settings').open = true; return $('card').scrollWidth <= innerWidth && $('start').getBoundingClientRect().bottom < innerHeight; }")
         note = p.evaluate("() => { mainButton(false); const r = [$('card').scrollWidth <= innerWidth, $('start').getBoundingClientRect().bottom < innerHeight]; return r[0] && r[1]; }")
         bad = []
-        for lefty, lev in ((False, "training"), (True, "training"), (False, "toystore"), (True, "toystore"), (False, "bikeshop"), (True, "bikeshop")):
-            p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev !== 'training' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) { mission.key = true; gear.has = ['whisper', 'popcorn', 'stargazer']; if (lev === 'bikeshop') { gear.now = 'stargazer'; mission.prompt = 'Take the trophy'; } } me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
+        for lefty, lev in ((False, "training"), (True, "training"), (False, "toystore"), (True, "toystore"), (False, "bikeshop"), (True, "bikeshop"), (False, "firestation"), (True, "firestation")):
+            p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev !== 'training' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) { mission.key = true; gear.has = ['whisper', 'popcorn', 'stargazer']; if (lev === 'bikeshop') { gear.now = 'stargazer'; mission.prompt = 'Take the trophy'; } if (lev === 'firestation') { grabHose(); mission.engine = true; mission.bell = 0; mission.prompt = 'Climb aboard'; mission.stalled = true; pups.forEach((p, i) => { p.up = i + 1; }); } } me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
             bad += p.evaluate(OVERLAP)
         check(f"{name} {w}x{h}: nothing overlaps, Start is visible", wide and note and not bad and p.evaluate("touchOn") == bool(touch), bad or "")
         p.context.close()
@@ -239,12 +240,14 @@ def t_level(b):
       if (L.map.some(r => r.length !== MAP_W)) bad.push('uneven rows'); if (L.map.join('').split('P').length !== 2) bad.push('one start needed');
       let pz = L.map.findIndex(r => r.includes('P')), px = L.map[pz].indexOf('P');
       // flood the map from the start, with doors open, ducking through tunnels
-      const seen = new Set([px + ',' + pz]), q = [[px, pz]]; while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of DIRS.slice(0, 4)) { const c = cellAt(x + dx, z + dz), k = (x + dx) + ',' + (z + dz); if (!seen.has(k) && (!(c in TALL) || 'TKXI'.includes(c))) { seen.add(k); q.push([x + dx, z + dz]); } } }
+      const seen = new Set([px + ',' + pz]), q = [[px, pz]]; while (q.length) { const [x, z] = q.pop(), l = L.links && linkAt(x, z); if (l) { const t = l.to.map(Math.floor); if (!seen.has(t.join())) { seen.add(t.join()); q.push(t); } continue; } for (const [dx, dz] of DIRS.slice(0, 4)) { const c = cellAt(x + dx, z + dz), k = (x + dx) + ',' + (z + dz); if (!seen.has(k) && (!(c in TALL) || 'TKXI'.includes(c))) { seen.add(k); q.push([x + dx, z + dz]); } } }
       L.map.forEach((row, z) => [...row].forEach((c, x) => { if ('.TI'.includes(c) && !seen.has(x + ',' + z)) bad.push('cut off ' + x + ',' + z); }));
       for (const b of L.bots) b.loop.forEach((w, i) => { if (solidAt(Math.floor(w[0]), Math.floor(w[1]))) bad.push('bot in a wall ' + w); const n = b.loop[(i + 1) % b.loop.length]; if (!findPath(w[0], w[1], n[0], n[1]).length) bad.push('bot cannot walk ' + w + ' to ' + n); });
       for (const j of (L.jobs || []).filter(j => !j.rule)) if (!findPath(px + .5, pz + .5, j.spot[0], j.spot[1], guideSolid).length) bad.push('no way to ' + j.id);
       const at = (n, a) => { if (blocksAgent(Math.floor(a[0]), Math.floor(a[a.length - 1])) !== (n === 'on a table')) bad.push(n + ' is misplaced ' + a); };
-      if (L.jobs) { const sp = L.jobs.find(j => j.id === 'power').spot; if (findPath(px + .5, pz + .5, sp[0], sp[1], blocksAgent).length) bad.push('the locked door can be walked around');
+      if (L.pups) { for (const p of L.pups) { at(p.name, p.at); if (!findPath(px + .5, pz + .5, p.at[0], p.at[1], guideSolid).length) bad.push('no way to ' + p.name); } for (const k of L.links) { at('link', k.from); at('landing', k.to); if (linkAt(Math.floor(k.to[0]), Math.floor(k.to[1]))) bad.push('landing on a pole'); }
+        for (const a of L.engine.pads) for (const g of L.engine.grab) if (!findPath(a[0], a[1], g[0], g[1]).length || engineGap(g[0], g[1]) > 1) bad.push('engine bot cannot get from ' + a + ' to ' + g); at('vest', L.vest); at('on a table', L.plan); L.gear.forEach(g => at(g.laser, g.at)); }
+      else if (L.jobs) { const sp = L.jobs.find(j => j.id === 'power').spot; if (findPath(px + .5, pz + .5, sp[0], sp[1], blocksAgent).length) bad.push('the locked door can be walked around');
         at('vest', L.vest); at('pad', L.pad); at('exit', L.exit.slice(0, 2)); at('on a table', L.key); at('on a table', L.plan); if (L.robot) at('robot', L.robot); L.gear.forEach(g => at(g.laser, g.at)); (L.wave || []).forEach(b => b.loop.forEach((w, i) => { const n = b.loop[(i + 1) % b.loop.length]; if (!findPath(w[0], w[1], n[0], n[1]).length) bad.push('wave bot cannot walk ' + w); })); }
       return id + ': ' + (bad.join('; ') || 'ok'); })""")
     check("every spot, job and bot route can be reached, and locked doors can't be skipped", all(x.endswith("ok") for x in r), r)
@@ -257,10 +260,10 @@ def t_level(b):
     check("line of sight matches a slow, careful check on 3,000 random lines", off == 0, off)
     t = p.evaluate("() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); me.x = 2.5; me.z = 20.5; me.yaw = 0; keys.add('KeyW'); let low = 9; run(6, 60, () => { low = Math.min(low, me.eye); }); keys.clear(); return [me.z, low, me.low]; }")
     check("walking into the play tunnel ducks you through and lets you up", t[0] < 15.7 and t[1] < 1.05 and not t[2], t)
-    w = p.evaluate("""() => ['toystore', 'icecream', 'bikeshop'].map(id => { fresh(id); let bad = 0; mission.key = true; for (let i = 0; i < 500; i++) { me.energy = 100; if (i % 25 === 0) { do { me.x = 1.5 + (Math.random() * 29 | 0); me.z = 1.5 + (Math.random() * (MAP_H - 3) | 0); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); } keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10);
+    w = p.evaluate("""() => ['toystore', 'icecream', 'bikeshop', 'firestation'].map(id => { fresh(id); let bad = 0; mission.key = true; for (let i = 0; i < 500; i++) { me.energy = 100; if (i % 25 === 0) { do { me.x = 1.5 + (Math.random() * 29 | 0); me.z = 1.5 + (Math.random() * (MAP_H - 3) | 0); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); } keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10);
         if (blocksAgent(Math.floor(me.x), Math.floor(me.z)) || bots.some(b => solidAt(Math.floor(b.x), Math.floor(b.z)))) bad++; } keys.clear(); return [bad, state]; })""")
-    check("nobody gets stuck in any shop in 200 s of random running", w == [[0, "play"]] * 3, w)
-    s = p.evaluate("() => ['toystore', 'icecream', 'bikeshop'].map(id => { fresh(id); const a = bots.filter(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)).length; run(20); return [a, bots.map(b => b.mood).join()]; })")
+    check("nobody gets stuck in any shop in 200 s of random running", w == [[0, "play"]] * 4, w)
+    s = p.evaluate("() => ['toystore', 'icecream', 'bikeshop', 'firestation'].map(id => { fresh(id); const a = bots.filter(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)).length; run(20); return [a, bots.map(b => b.mood).join()]; })")
     check("every starting spot is a safe place to look around", all(x[0] == 0 and "c" not in x[1].replace("patrol", "") for x in s), s)
     check("no errors", not p.errors, p.errors or "")
 
@@ -274,11 +277,11 @@ MISSION_PLAYER = """([how, level, careful, seed, place]) => { let sd = (seed || 
   while (state === 'play' && roundT < 400) {
     if (n++ % 6 === 0) {
       const j = jobNow(); if (j && j.id !== wasJob) { wasJob = j.id; log.push(j.id + ' at ' + roundT.toFixed(0)); }
-      const t = bots.filter(b => b.mood !== 'asleep' && Math.hypot(b.x - me.x, b.z - me.z) < 11 && canSee(me.x, me.eye, me.z, b.x, .8, b.z)).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+      const t = bots.filter(b => b.mood !== 'asleep' && b.mood !== 'hidden' && Math.hypot(b.x - me.x, b.z - me.z) < (gear.now === 'hose' ? 7.5 : 11) && canSee(me.x, me.eye, me.z, b.x, .8, b.z)).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
       const hush = careful && mission.bell > 0;
-      const go = hush ? [LEVELS[levelId].bell[0], LEVELS[levelId].bell[2] + .6] : careful && !mission.vest && mission.key ? [level_vest[0], level_vest[2]] : j.spot;
-      let gx, gz; if (t) { gx = t.x; gz = t.z; } else { const q = findPath(me.x, me.z, go[0], go[1], guideSolid); [gx, gz] = q[Math.min(1, q.length - 1)] || j.spot; }
-      const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD, zap = t && Math.abs(e) < 14 && me.heat < .85, waiting = j && j.id === 'exit' && mission.robot && near(LEVELS[levelId].exit.slice(0, 2), 1) , walk = !t && !waiting && Math.abs(e) < 40;
+      const go = hush ? [LEVELS[levelId].bell[0], LEVELS[levelId].bell[2] + .6] : careful && !mission.vest && (mission.key || (LEVELS[levelId].pups && floorOf(me.z) === 1)) ? [level_vest[0], level_vest[2]] : spotOf(j);
+      let gx, gz; if (t) { gx = t.x; gz = t.z; } else { const q = findPath(me.x, me.z, go[0], go[1], guideSolid); const w = q[1] && Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) < 2 ? 1 : 0; [gx, gz] = q[w] || go; }   // never cut across to the far end of a pole
+      const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD, zap = t && Math.abs(e) < 14 && me.heat < .85, waiting = j && j.id === 'exit' && mission.robot && near(LEVELS[levelId].exit.slice(0, 2), 1) || j && j.id === 'hold' && near(go, 1.5), walk = !t && !waiting && Math.abs(e) < 40;
       if (how === 'touch') { T.mx = clamp(-e / 45, -1, 1) + (rnd() - .5) * .2; if (rnd() < .2) side = -side; T.mz = walk && !(careful && me.heat > .5) ? .9 : 0;
         if (careful) { T.mx = t ? side : 0; lookDrag({ x: 0, y: 0, t: 0 }, { clientX: clamp(-(e + (rnd() - .5) * 8) / .32, -60, 60) * .7, clientY: 0, timeStamp: 100 }); } T.fire = zap ? { id: 8 } : null; if (mission.prompt) { const b = $('bUse'); hud(0); b.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31, bubbles: true })); } }
       else { key('ArrowLeft', e > (t ? 7 : 10)); key('ArrowRight', e < (t ? -7 : -10)); key('ArrowUp', walk); key('Space', zap); if (rnd() < .2) side = -side; key('KeyD', careful && t && side > 0); key('KeyA', careful && t && side < 0); if (careful && !t && me.heat > .5) key('ArrowUp', false); key('KeyE', !!mission.prompt && n % 12 === 1); }
@@ -370,7 +373,7 @@ def play_all(p, how, place):
         check(f"{LEVELS[place]}, {DIFF_NAMES[d]}, {how}: {'always won' if d == 'spy' else 'can be won'}", won == 3 if d == "spy" else won > 0, f"{won} of {len(runs)}")
 
 
-LEVELS = {"toystore": "Toy Store", "icecream": "Ice Cream Shop", "bikeshop": "Bike Shop"}
+LEVELS = {"toystore": "Toy Store", "icecream": "Ice Cream Shop", "bikeshop": "Bike Shop", "firestation": "Fire Station"}
 
 
 def t_shop(b):
@@ -400,6 +403,40 @@ def t_bikesphone(b):
     p = open_page(b, 844, 390, True); play_all(p, "touch", "bikeshop"); check("no errors", not p.errors, p.errors or "")
 
 
+def t_fire(b):
+    p = open_page(b); play_all(p, "keys", "firestation")
+    r = p.evaluate("""() => { save.diff = 'spy'; const nap = () => bots.forEach(b => { b.mood = 'asleep'; }); fresh('firestation'); nap(); const o = {};
+      me.x = 9.5; me.z = 4.5; me.yaw = RIGHT; keys.add('KeyW'); run(.6); o.falling = !!me.trip; keys.clear(); run(1.2); o.floor = floorOf(me.z); o.eye = +me.eye.toFixed(1); o.pups = pups.length;
+      // out of order on purpose: the gym pup first
+      me.x = 21.2; me.z = 21.6; run(.05); o.ask = mission.prompt; press('KeyE'); run(.05); o.one = pups.map(p => p.up).join(); [me.x, me.z] = [17.5, 19.6]; me.yaw = UP; run(3); keys.add('KeyW'); run(1.6); keys.clear(); o.up = floorOf(me.z); run(1.5); o.along = floorOf(pups[2].z) === 1 && Math.hypot(pups[2].x - me.x, pups[2].z - me.z) < 3;
+      me.x = 10.2; me.z = 25.5; run(6); o.early = mission.prompt; pups.forEach((q, i) => { q.up = q.up || i + 5; }); run(.05); o.ready = mission.prompt; press('KeyE'); run(.1); o.gun = gear.now;
+      me.energy = 100; run(4, 60, () => { me.energy = 100; }); o.came = mission.came > 0; const b = bots.find(q => q.raid); b.x = 9.7; b.z = 21.5; me.x = 16; me.z = 27; run(.1); const w = mission.warm; run(1, 60, () => { me.energy = 100; }); o.stalls = mission.stalled && mission.warm === w && shortOf(jobNow()) === 'Bot on the engine!'; nap(); run(.1); o.goes = !mission.stalled && mission.warm > w; o.shut = !openDoors.has('X');
+      run(60, 60, () => { me.energy = 100; nap(); }); o.hold = mission.hold && openDoors.has('X'); o.all = mission.came; me.x = 10.2; me.z = 25.5; run(.05); o.board = mission.prompt; press('KeyE'); run(.05); o.end = state; return o; }""")
+    check("poles, ladder, pups in any order, the engine, and the ride out all work", r == {"falling": True, "floor": 1, "eye": 1.6, "pups": 3, "ask": "Wake the pup", "one": "0,0,1", "up": 1, "along": True, "early": "", "ready": "Start the engine", "gun": "hose", "came": True, "stalls": True, "goes": True, "shut": True, "hold": True, "all": 5, "board": "Climb aboard", "end": "won"}, r)
+    h = p.evaluate("""() => { save.diff = 'spy'; fresh('firestation'); bots.forEach((b, i) => { if (i !== 1) b.mood = 'asleep'; }); const o = [], b = bots[1]; [me.x, me.z] = [16, 9.6]; me.yaw = LEFT; run(3); o.push(b.mood); pickTarget(.016); o.push(!!aim.target); me.x = 13.8; run(.1); o.push(b.mood); return o; }""")
+    check("a pretend hydrant fools auto-aim too, until you walk up to it", h == ["hidden", False, "chase"], h)
+    w = p.evaluate("""() => { fresh('firestation'); bots.forEach(b => { b.mood = 'asleep'; }); mission.engine = true; grabHose(); const b = addBot({ type: 'sweeper', loop: [[14.5, 25.5]], raid: [9.7, 25.5] }); b.mood = 'chase'; [me.x, me.z] = [10.6, 25.5]; me.yaw = RIGHT; b.shot = 9; const o = {}, x = b.x; b.x = 13; keys.add('Space'); run(.5); o.back = b.x > 13; balls.push({ x: 13, y: 1.5, z: 25.5, vx: -2, vy: 0, vz: 0, t: 0 }); run(.3); o.wash = balls.length === 0 && stats.tagged === 0; run(3); keys.clear(); o.sleep = b.mood; o.cool = me.heat === 0; me.x = 18.5; me.z = 21.5; run(.1); o.drop = gear.now; me.x = 10.2; run(.05); o.again = mission.prompt; return o; }""")
+    check("the hose pushes bots back, washes static away, never overheats and only reaches so far", w == {"back": True, "wash": True, "sleep": "asleep", "cool": True, "drop": "whisper", "again": "Grab the hose"}, w)
+    n = p.evaluate("""() => ['spy', 'soldier', 'special'].map(d => { save.diff = d; fresh('firestation'); const r = [jobs().length, pups.length, bots.length]; save.diff = 'spy'; return r; })""")
+    check("harder levels add the golden helmet, a hidden pup and more bots", n == [[4, 3, 7], [5, 3, 9], [5, 4, 9]], n)
+    s = p.evaluate("""() => { fresh('firestation'); let bad = 0; bots.forEach(b => { if (b.type !== 'hydrant') b.mood = 'chase'; }); for (let i = 0; i < 600; i++) { me.energy = 100; keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10); if (!isFinite(me.x + me.z + me.eye) || (!me.trip && blocksAgent(Math.floor(me.x), Math.floor(me.z))) || bots.some(b => floorOf(b.z) !== floorOf(b.loop[0][1]))) bad++; } keys.clear(); return [bad, state]; }""")
+    check("bots stay on their own floor and nobody gets stuck on a pole", s == [0, "play"], s)
+    check("no errors", not p.errors, p.errors or "")
+
+
+def t_firephone(b):
+    p = open_page(b, 844, 390, True); play_all(p, "touch", "firestation"); check("no errors", not p.errors, p.errors or "")
+
+
+def t_menu(b):
+    """The way back to the arcade: a real button beside Start, only on the menu."""
+    for name, w, h, touch in [("small phone", 667, 375, 1), ("phone", 844, 390, 1), ("phone upright", 390, 844, 1), ("small phone upright", 360, 640, 1), ("tablet", 1180, 820, 1), ("Chromebook", 1366, 768, 0)]:
+        p = open_page(b, w, h, bool(touch))
+        r = p.evaluate("""() => { const a = $('moreGames').getBoundingClientRect(), s = $('start').getBoundingClientRect(); const o = { big: a.height >= 44, seen: a.bottom <= innerHeight && s.bottom <= innerHeight, beside: Math.abs(a.top - s.top) < 70, in: a.right <= innerWidth }; card('brief'); o.brief = $('moreGames').hidden; return o; }""")
+        check(f"{name}: More games is a big button beside Start, menu only", all(r.values()), "" if all(r.values()) else r)
+        p.context.close()
+
+
 def t_phone(b):
     p = open_page(b, 844, 390, True)
     play_all(p, "touch", "toystore")
@@ -411,13 +448,13 @@ def t_phone(b):
 
 def t_speed(b):
     p = open_page(b)
-    r = p.evaluate("""() => { const o = []; for (const id of ['training', 'toystore', 'icecream', 'bikeshop']) { fresh(id); let calls = 0, tris = 0; if (level.jobs) { gear.mouse = { x: 5, z: 5, yaw: 0, t: 2, squeak: 1 }; mission.bell = 9; sendHelper(); }
+    r = p.evaluate("""() => { const o = []; for (const id of ['training', 'toystore', 'icecream', 'bikeshop', 'firestation']) { fresh(id); let calls = 0, tris = 0; if (level.jobs) { gear.mouse = { x: 5, z: 5, yaw: 0, t: 2, squeak: 1 }; if (level.bell) { mission.bell = 9; sendHelper(); } else { mission.engine = true; grabHose(); for (let i = 0; i < 5; i++) addBot({ type: 'sweeper', loop: [level.engine.pads[i % 4]], raid: level.engine.grab[0] }); } }
       for (let i = 0; i < 70; i++) { do { me.x = 1.5 + Math.random() * (MAP_W - 3); me.z = 1.5 + Math.random() * (MAP_H - 3); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); me.yaw = Math.random() * 6; for (let k = 0; k < 8; k++) balls[k] = { x: 5 + k, y: 1, z: 5, vx: 0, vy: 0, vz: 0, t: 0 }; showPulse({ x: 5, y: 1, z: 5, hit: 1, id: 'whisper', first: true }); draw(.016); calls = Math.max(calls, renderer.info.render.calls); tris = Math.max(tris, renderer.info.render.triangles); } o.push([id, calls, tris]); }
       fresh('toystore'); bots.forEach(b => { b.mood = 'chase'; }); let t = performance.now(); for (let i = 0; i < 1200; i++) { me.energy = 100; update(1 / 60); fx.length = 0; } o.push(+((performance.now() - t) / 1200).toFixed(3)); t = performance.now(); buildLevel(); o.push(Math.round(performance.now() - t)); return o; }""")
     kb = (ROOT / "dist" / "operation-bot-nap.html").stat().st_size / 1024
-    check("under 120 draw calls and 80,000 triangles in every level", all(x[1] < 120 and x[2] < 80000 for x in r[:4]), r[:4])
-    check("game rules take under 1 ms a frame with every bot chasing", r[4] < 1, f"{r[4]} ms")
-    check("the store is built in under half a second", r[5] < 500, f"{r[5]} ms")
+    check("under 120 draw calls and 80,000 triangles in every level", all(x[1] < 120 and x[2] < 80000 for x in r[:5]), r[:5])
+    check("game rules take under 1 ms a frame with every bot chasing", r[5] < 1, f"{r[5]} ms")
+    check("the store is built in under half a second", r[6] < 500, f"{r[6]} ms")
     check("offline file under 1.2 MB", kb < 1200, f"{kb:.0f} KB")
 
 

@@ -10,7 +10,7 @@
   ],
   "rules_built": "src/firestore.rules",
   "launchlink": {
-    "ids": ["toystore", "icecream", "bikeshop", "training"],
+    "ids": ["toystore", "icecream", "bikeshop", "firestation", "training"],
     "cur": "levelId",
     "save_key": "operationbotnap.v0",
     "remembers_map": false,
@@ -20,9 +20,9 @@
   "tests": [
     {"id": "controls", "group": "Game", "label": "Laser, aim, keys, mouse and touch", "cmd": "python3 tests/run.py rules aim keys touch mouse"},
     {"id": "levels", "group": "Game", "label": "Levels, difficulties, gear and speed", "cmd": "python3 tests/run.py level levels gear speed"},
-    {"id": "missions", "group": "Game", "label": "Whole missions on every difficulty, keys", "cmd": "python3 tests/run.py mission shop bikes"},
-    {"id": "missions_touch", "group": "Game", "label": "Whole missions on every difficulty, touch", "cmd": "python3 tests/run.py phone shopphone bikesphone"},
-    {"id": "layout", "group": "Layout", "label": "Phones, tablets and laptops", "cmd": "python3 tests/run.py layout"},
+    {"id": "missions", "group": "Game", "label": "Whole missions on every difficulty, keys", "cmd": "python3 tests/run.py mission shop bikes fire"},
+    {"id": "missions_touch", "group": "Game", "label": "Whole missions on every difficulty, touch", "cmd": "python3 tests/run.py phone shopphone bikesphone firephone"},
+    {"id": "layout", "group": "Layout", "label": "Phones, tablets and laptops", "cmd": "python3 tests/run.py layout menu"},
     {"id": "layout_online", "group": "Layout", "label": "Online screens on phones and tablets", "cmd": "python3 tests/t_layout_online.py"},
     {"id": "online", "group": "Online", "label": "Whole online flow against the mock", "cmd": "python3 tests/t_online.py"},
     {"id": "playnow", "group": "Online", "label": "Play now first on My agent", "cmd": "python3 {kit}/t_playnow.py {web_url} {offline} {game_json}"},

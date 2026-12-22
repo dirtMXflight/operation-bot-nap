@@ -52,6 +52,7 @@ h1{font:400 clamp(38px,8vw,62px)/1.05 Anton,Impact,sans-serif;margin:2px 0 8px;l
 #lead{font-size:19px;color:var(--soft);max-width:34em}
 .acts{display:flex;gap:12px;margin:18px 0;flex-wrap:wrap}
 .acts button{min-height:52px;padding:0 30px;border-radius:26px;border:2px solid var(--lamp);background:var(--lamp);color:#1a1230;font-weight:700;font-size:20px}
+.acts a{display:grid;place-items:center;min-height:52px;padding:0 24px;border-radius:26px;border:2px solid var(--mint);color:var(--mint);font-weight:700;font-size:20px;text-decoration:none;touch-action:manipulation}   /* More games: back to the arcade */
 .acts .quiet{background:none;color:var(--text);border-color:var(--line)}
 :focus-visible{outline:3px solid var(--mint);outline-offset:3px}
 #results div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}

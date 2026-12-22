@@ -35,7 +35,7 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 // A plain level name means Spy, so times from before there were difficulties still count.
 function cleanBest(b) {
   const old = b && typeof b === 'object' ? b : {}, out = {};
-  for (const l of ['training', 'toystore', 'icecream', 'bikeshop']) for (const d of ['', '.soldier', '.special']) {
+  for (const l of ['training', 'toystore', 'icecream', 'bikeshop', 'firestation']) for (const d of ['', '.soldier', '.special']) {
     const s = old[l + d]; if (!s || typeof s !== 'object') continue;
     out[l + d] = {}; for (const k of ['touch', 'mouse', 'keys']) if (s[k] > 0 && isFinite(s[k])) out[l + d][k] = +s[k];
   }
@@ -46,7 +46,7 @@ try {
   if (s && typeof s === 'object') {
     if (['auto', 'touch', 'laptop'].includes(s.ctl)) save.ctl = s.ctl;
     if (s.view >= -10 && s.view <= 16) save.view = +s.view;
-    if (['toystore', 'icecream', 'bikeshop', 'training'].includes(s.level)) save.level = s.level;
+    if (['toystore', 'icecream', 'bikeshop', 'firestation', 'training'].includes(s.level)) save.level = s.level;
     if (['spy', 'soldier', 'special'].includes(s.diff)) save.diff = s.diff;
     if (['turn', 'slide'].includes(s.stick)) save.stick = s.stick;
     if (s.assist >= 0 && s.assist <= 150) save.assist = +s.assist;

@@ -19,6 +19,7 @@ function tone(type, f0, f1, len, vol, wait = 0) {
 const SOUND = {
   zap: e => {
     if (!e.first) return;
+    if (e.id === 'hose') { tone('sawtooth', 420 + Math.random() * 300, 180, 0.09, 0.035); return; }
     if (e.id === 'popcorn') tone('triangle', 1100, 500, 0.07, 0.34);
     else if (e.id === 'prism') [900, 1130, 1350].forEach((f, i) => tone('sine', f * 1.4, f * 0.5, 0.26, 0.17, i * 0.015));
     else if (e.id === 'stargazer') { tone('sine', 2600, 300, 0.4, 0.3); tone('triangle', 1300, 1900, 0.22, 0.1, 0.05); }
@@ -54,14 +55,22 @@ Object.assign(SOUND, {
   hopOn: () => { tone('sawtooth', 60, 170, 0.45, 0.14); tone('square', 45, 120, 0.4, 0.07, 0.1); },
   hopOff: () => tone('sawtooth', 140, 45, 0.3, 0.1),
   purr: () => tone('sawtooth', 88, 104, 0.24, 0.07),
-  hint: () => tone('sine', 740, 740, 0.12, 0.1)
+  hint: () => tone('sine', 740, 740, 0.12, 0.1),
+  pole: () => tone('sine', 1100, 240, 0.8, 0.14),
+  ladder: () => [0, 1, 2, 3].forEach(i => tone('triangle', 300 + i * 70, 280 + i * 70, 0.06, 0.16, i * 0.17)),
+  land: () => tone('sine', 120, 55, 0.14, 0.26),
+  surprise: () => { tone('square', 300, 1200, 0.16, 0.12); tone('triangle', 1400, 900, 0.18, 0.18, 0.14); },
+  bark: () => [0, 0.16].forEach(w => { tone('square', 480, 300, 0.09, 0.12, w); tone('triangle', 700, 380, 0.09, 0.2, w); }),
+  pup: () => { [0, 0.15].forEach(w => tone('square', 560, 340, 0.09, 0.12, w)); [659, 880, 1175].forEach((f, i) => tone('triangle', f, f, 0.16, 0.22, 0.34 + i * 0.08)); },
+  engine: () => { tone('sawtooth', 45, 130, 1.1, 0.16); tone('square', 38, 90, 1, 0.08, 0.1); [740, 988, 740, 988].forEach((f, i) => tone('sine', f, f, 0.26, 0.12, 0.5 + i * 0.27)); },
+  ready2: () => { tone('sine', 180, 420, 0.7, 0.2); [740, 988, 740, 988].forEach((f, i) => tone('sine', f, f, 0.24, 0.16, i * 0.25)); }
 });
 /* tiptoe music: plucked strings while you sneak, and a music box that hurries when a bot is after you */
 const PLUCK = [0, null, 7, null, 3, null, 7, 10, 0, null, 8, null, 5, 3, 2, null], BOXY = [12, 15, 19, 15, 24, 19, 15, 19, 12, 15, 20, 15, 23, 20, 17, 14];
 const music = { next: 0, i: 0 };
 function playMusic() {
   if (!ac || save.mute || !save.music || state !== 'play') { music.next = 0; return; }
-  const chased = mission.bell > 0 || bots.some(b => b.mood === 'chase'), beat = chased ? 0.17 : 0.27, now = ac.currentTime;
+  const chased = mission.bell > 0 || (mission.engine && !mission.hold) || bots.some(b => b.mood === 'chase'), beat = chased ? 0.17 : 0.27, now = ac.currentTime;
   if (!music.next || music.next < now) music.next = now + 0.05;
   while (music.next < now + 0.12) {
     const k = music.i++ % 32, n = PLUCK[k % 16], base = k < 16 ? 110 : 98, at_ = music.next - now, hz = s => base * Math.pow(2, s / 12);
@@ -90,10 +99,10 @@ function hud(dt) {
   put('energy', Math.ceil(me.energy), v => { $('energy').style.transform = 'scaleX(' + v / 100 + ')'; $('energyN').textContent = v; $('energyBox').classList.toggle('low', v <= 30); });
   put('heat', Math.round(me.heat * 50), v => { $('heat').style.transform = 'scaleX(' + v / 50 + ')'; });
   put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); });
-  put('gun', me.hot ? 'Cooling down' : gun().name + ' laser', v => { $('heatT').textContent = v; });
-  put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v; $('bSwap').classList.toggle('ready', !!v); });
+  put('gun', me.hot ? 'Cooling down' : gun().name + (gear.now === 'hose' ? '' : ' laser'), v => { $('heatT').textContent = v; });
+  put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v === 'Fire hose' ? 'Hose' : v; $('bSwap').classList.toggle('ready', !!v); });
   put('mice', level.jobs ? gear.mice : 0, v => { $('miceTag').hidden = !v; $('miceTag').textContent = v + (v === 1 ? ' mouse' : ' mice'); $('bMouse').classList.toggle('ready', !!v); });
-  if (level.jobs) { const j = jobNow(); put('left', j ? j.short : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
+  if (level.jobs) { const j = jobNow(); put('left', j ? shortOf(j) : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
   else put('left', bots.filter(b => b.mood !== 'asleep').length, v => { $('left').textContent = v + (v === 1 ? ' bot awake' : ' bots awake'); });
   put('guide', !!level.jobs, v => { $('guide').hidden = !v; });
   put('bellTag', mission.bell > 0, v => { $('bellTag').hidden = !v; });
@@ -111,10 +120,10 @@ function pointer(dt, job) {
   if (!job) return;
   guideT -= dt;
   if (guideT <= 0) {
-    guideT = 0.4; const path = findPath(me.x, me.z, job.spot[0], job.spot[1], guideSolid);
+    guideT = 0.4; const spot = spotOf(job), path = findPath(me.x, me.z, spot[0], spot[1], guideSolid);
     // aim for the farthest step along the way that the agent could walk straight to
-    guideTo = path[0] || job.spot; for (const q of path) { if (!canSee(me.x, 0.6, me.z, q[0], 0.6, q[1])) break; guideTo = q; }
-    let d = 0, a = [me.x, me.z]; for (const q of path) { d += Math.hypot(q[0] - a[0], q[1] - a[1]); a = q; }
+    guideTo = path[0] || spot; for (const q of path) { if (!canSee(me.x, 0.6, me.z, q[0], 0.6, q[1])) break; guideTo = q; }
+    let d = 0, a = [me.x, me.z]; for (const q of path) { const s = Math.hypot(q[0] - a[0], q[1] - a[1]); d += s > 2 ? 3 : s; a = q; }   // a pole or ladder counts as one floor, 3 meters
     put('dist', Math.round(d), v => { $('dist').textContent = v + ' m'; });
   }
   const a = wrapPi(Math.atan2(-(guideTo[0] - me.x), -(guideTo[1] - me.z)) - me.yaw); put('arrow', Math.round(-a / RAD / 5) * 5, v => { $('arrow').style.transform = 'rotate(' + v + 'deg)'; });
@@ -135,6 +144,13 @@ function playEvents() {
     if (e.kind === 'swap') toast(LASERS[e.id].name);
     if (e.kind === 'robot') toast('Your new friend will follow you. Walk it out!');
     if (e.kind === 'hopOn') toast(touchOn ? 'Hang on! Tap Sneak to hop off.' : 'Hang on! C hops off.');
+    if (e.kind === 'surprise') { spark(e.b.x, 1.1, e.b.z, 1.6, 0xffd45e); toast('That hydrant is a bot!'); }
+    if (e.kind === 'pup') { spark(e.p.x, 0.7, e.p.z, 1.6, e.p.col); toast(e.p.name + ' is awake! ' + (e.left ? e.left + (e.left === 1 ? ' more pup' : ' more pups') + ' to find.' : 'That is the whole crew.')); }
+    if (e.kind === 'engine') toast(level.words.power);
+    if (e.kind === 'raider' && e.first) toast('Here they come! Water pushes them back.');
+    if (e.kind === 'bark') toast('A bot is stopping the engine! Spray it.');
+    if (e.kind === 'dropped') toast('That’s as far as the hose goes. Grab it again at the engine.');
+    if (e.kind === 'ready2') toast(level.words.ready);
     if (e.kind === 'locked') toast(e.why);
     if (e.kind === 'door') toast(e.letter === 'K' ? level.words.door : level.words.door2 || 'Alley door open');
     if (e.kind === 'power') { toast(level.words.power); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
@@ -161,7 +177,7 @@ function card(kind) {
   $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, one building at a time.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? level.words.savedLead + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest setting there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box ' + bellAt() + ', or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
   $('start').textContent = { menu: m ? 'See the briefing' : 'Start training', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
   $('second').hidden = kind !== 'pause';
-  $('home').hidden = kind === 'menu';
+  $('home').hidden = kind === 'menu'; $('moreGames').hidden = kind !== 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
   $('diffs').hidden = kind !== 'menu'; showDiffs();
   $('jobsBox').hidden = !m || (kind !== 'brief' && kind !== 'pause'); if (m) jobList($('jobsList'));
@@ -192,13 +208,13 @@ function finishRound(won, why = '') {
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
-    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], ['Times the bell rang', String(mission.bells)]] : []),
+    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
     ['Frames per second', p ? p.avg + ' (slowest moments ' + p.low + ')' : 'too short to tell']];
   $('results').replaceChildren(...rows.map(r => { const d = document.createElement('div'); for (const [i, t] of r.entries()) { const s = document.createElement(i ? 'b' : 'span'); s.textContent = t; d.append(s); } return d; }));
   // a beat to enjoy it before the card covers the room
-  const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? (level.jobs ? 1800 : 900) : 500);
+  const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? level.outro || (level.jobs ? 1800 : 900) : 500);
 }
 $('start').addEventListener('click', e => mainButton(e.detail > 0));
 $('second').addEventListener('click', e => startRound(e.detail > 0));
@@ -210,7 +226,7 @@ for (const id in DIFFS) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.diff = id; b.textContent = DIFFS[id].name; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => setDiff(id)); $('diffRow').append(b);
 }
-for (const id of ['toystore', 'icecream', 'bikeshop', 'training']) {
+for (const id of ['toystore', 'icecream', 'bikeshop', 'firestation', 'training']) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.level = id; b.textContent = LEVELS[id].short; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => chooseLevel(id)); $('levelRow').append(b);
 }

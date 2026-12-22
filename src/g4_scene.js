@@ -61,7 +61,7 @@ function bikeParts(col) {
   return parts;
 }
 const BIKE_COLORS = [0xe8574f, 0x5b8df0, 0x4fb38a, 0xf2b63c, 0x9a78e0];
-const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f] };
+const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f], hydrant: [0xd2483f, 0xf4f6ff] };
 const pictures = [];                                                     // signs with words: drawn again once the font has loaded
 function signPicture(text, col) {
   const paint = g => { g.clearRect(0, 0, 512, 128); g.fillStyle = 'rgba(16,24,66,.92)'; g.fillRect(4, 8, 504, 112); g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 12, 496, 104); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '74px Anton, Impact, sans-serif'; g.fillText(text, 256, 68, 470); };
@@ -69,6 +69,7 @@ function signPicture(text, col) {
   pictures.push(() => { paint(c.getContext('2d')); t.needsUpdate = true; }); return t;
 }
 const SCREEN = new THREE.PlaneGeometry(0.46, 0.29), BUTTON = ball(0.1), SHADE = new THREE.PlaneGeometry(1.3, 1.3);
+let costume = null;
 function makeBot(type) {
   const [main, trim] = BOT_LOOK[type], s = new Shape(), g = new THREE.Group(), body = new THREE.Group();
   if (type === 'roller') s.add(ball(0.36, 16), at(0, 0.36, 0), toy(0x43326b)).add(drum(0.365, 0.365, 0.12, 18), at(0, 0.36, 0, 0, 0, Math.PI / 2), toy(trim));   // rides on one big ball
@@ -85,7 +86,37 @@ function makeBot(type) {
   const shade = new THREE.Mesh(SHADE, new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.012;
   const icon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); icon.scale.set(0.42, 0.42, 1); icon.visible = false;
   body.add(mesh, screen, button); g.add(body, shade, icon); world.add(g);
+  if (type === 'hydrant') { if (!costume) costume = mix(hydrantParts()); const c = costume.clone(); g.add(c); g.userData.costume = c; }
   return { g, body, mesh, screen, button, icon, mood: '' };
+}
+
+/* a fire hydrant: the real ones just stand there, and a Hydrant bot wears one as a costume */
+const hydrantParts = () => { const H = Math.PI / 2; return [[drum(0.3, 0.32, 0.1, 16), at(0, 0.05, 0), 0xb53a32], [drum(0.22, 0.24, 0.56, 16), at(0, 0.36, 0), 0xe0544a], [drum(0.28, 0.28, 0.07, 16), at(0, 0.66, 0), 0xf4f6ff], [ball(0.23, 14), at(0, 0.68, 0), 0xe0544a], [drum(0.06, 0.08, 0.1, 8), at(0, 0.92, 0), 0xf4f6ff],
+  [drum(0.09, 0.09, 0.14, 10), at(0.27, 0.46, 0, 0, 0, H), 0xf4f6ff], [drum(0.09, 0.09, 0.14, 10), at(-0.27, 0.46, 0, 0, 0, H), 0xf4f6ff], [drum(0.12, 0.12, 0.12, 12), at(0, 0.44, -0.25, H), 0xf4f6ff]]; };
+/* a robot fire pup: boxy body, screen for a face, floppy ears and a little helmet. Nose toward -z. */
+function makePup(col) {
+  const g = new THREE.Group(), body = new THREE.Group(), tail = mix([[drum(0.025, 0.04, 0.24, 8), at(0, 0.1, 0.04, 0.5), 0x2a3158], [ball(0.05, 8), at(0, 0.22, 0.1), 0xe8574f]]);
+  const legs = []; for (const x of [-0.13, 0.13]) for (const z of [-0.17, 0.17]) legs.push([drum(0.05, 0.06, 0.2, 8), at(x, 0.1, z), 0x2a3158]);
+  const mesh = mix([...legs, [box(0.36, 0.26, 0.54), at(0, 0.31, 0), col], [box(0.38, 0.08, 0.2), at(0, 0.36, 0.02), 0xf4f6ff], [box(0.38, 0.32, 0.3), at(0, 0.6, -0.3), col], [box(0.33, 0.24, 0.03), at(0, 0.6, -0.455), 0x1a2350], [box(0.07, 0.24, 0.16), at(-0.23, 0.6, -0.28, 0, 0, -0.2), 0x59407c], [box(0.07, 0.24, 0.16), at(0.23, 0.6, -0.28, 0, 0, 0.2), 0x59407c],
+    [drum(0.24, 0.26, 0.04, 16), at(0, 0.77, -0.28), 0xd2483f], [ball(0.19, 14), at(0, 0.78, -0.28), 0xe0544a], [box(0.1, 0.12, 0.03), at(0, 0.86, -0.46), 0xffd45e]]);
+  const screen = new THREE.Mesh(SCREEN, new THREE.MeshBasicMaterial({ map: faceTex.asleep })); screen.scale.set(0.66, 0.74, 1); screen.position.set(0, 0.6, -0.475); screen.rotation.y = Math.PI;
+  const glow = new THREE.Sprite(glowMat(col)); glow.scale.set(1.5, 1.5, 1); glow.position.y = 0.5;
+  tail.position.set(0, 0.4, 0.26); body.add(mesh, screen, tail); body.scale.setScalar(1.2); g.add(body, glow); return { g, body, screen, tail, glow };
+}
+/* the fire engine, nose toward +z. It's one moving piece, so it can roll out at the end. */
+function makeEngine() {
+  const H = Math.PI / 2, red = 0xd9443b, dark = 0x8f2c2c, white = 0xf4f6ff, steel = 0xb9c4e0, glass_ = 0x7fc4ee, parts = [
+    [box(2.6, 1.35, 4.5), at(0, 1.15, -1.1), red], [box(2.64, 0.14, 6.86), at(0, 0.95, 0), white], [box(2.6, 0.5, 2.2), at(0, 0.75, 2.3), red], [box(2.5, 1.05, 1.9), at(0, 1.5, 2.2), red], [box(2.3, 0.62, 1.94), at(0, 1.62, 2.24), glass_], [box(2.52, 0.12, 2), at(0, 2.08, 2.2), white],
+    [box(2.62, 0.3, 0.2), at(0, 0.48, 3.42), steel], [box(1.1, 0.5, 0.08), at(0, 0.9, 3.42), dark], [box(1.5, 0.12, 0.3), at(0, 2.2, 2.5), 0x23284e], [box(2.3, 0.1, 4.2), at(0, 1.86, -1.1), dark]];
+  for (const x of [-0.9, 0.9]) parts.push([ball(0.15, 10), at(x, 0.85, 3.42), 0xffe9a8]);
+  for (const s of [-1, 1]) {
+    for (const z of [-2.2, 2.0]) parts.push([drum(0.5, 0.5, 0.3, 18), at(s * 1.2, 0.5, z, 0, 0, H), 0x23284e], [drum(0.24, 0.24, 0.34, 14), at(s * 1.2, 0.5, z, 0, 0, H), steel]);
+    for (const z of [-2.6, -1.4, -0.2]) parts.push([box(0.05, 0.62, 1), at(s * 1.31, 1.42, z), steel], [box(0.07, 0.05, 0.4), at(s * 1.32, 1.42, z), 0x23284e]);
+    parts.push([new THREE.TorusGeometry(0.26, 0.07, 8, 18), at(s * 1.34, 1.42, 0.85, 0, H), 0xffd45e], [box(0.06, 0.06, 4.2), at(s * 0.45, 2.02, -1.1), steel]);
+  }
+  for (let i = 0; i < 9; i++) parts.push([box(0.9, 0.05, 0.06), at(0, 2.02, -3 + i * 0.47), steel]);
+  const g = new THREE.Group(), glow = c => { const s = new THREE.Sprite(glowMat(c)); s.scale.set(1.5, 1.5, 1); return s; }, lights = [-0.55, 0.55].map((x, i) => { const s = glow(i ? 0x6f93ea : 0xff7a5c), b = mix([[box(0.42, 0.2, 0.26), at(0, 0, 0), i ? 0x5b8df0 : 0xe8574f]]); b.position.set(x, 2.32, 2.5); s.position.set(x, 2.4, 2.5); g.add(b, s); return s; });
+  g.add(mix(parts)); return { g, lights };
 }
 
 const botView = [];
@@ -97,7 +128,7 @@ function viewFor(i, type) {                                             // bots 
 /* ---------- levels: walls, floors and furniture, with lamp light baked in ---------- */
 const DEFAULT_COLORS = [0x8f9bc4, 0x7683b0, 0x3d4a86, 0x5a69ad, 0xf0a94e, 0x9aa8dc];
 const TOYS = [0xe8574f, 0xf2b63c, 0x4fb38a, 0x5b8df0, 0xd77bd0];
-const SCENERY = 'KXBNQJ';                                               // squares drawn as things, not as blocks
+const SCENERY = 'KXBNQJMRU';                                               // squares drawn as things, not as blocks
 const CHUNK = 8;                                                        // meters per mesh: only the ones in view get drawn
 const lightMemo = new Map();
 function lightAt(x, y, z, n) {
@@ -135,6 +166,12 @@ function buildLevel() {
     const c = level.map[z][x]; if (c === '#' || isOut(x + 0.5, z + 0.5)) continue;
     const y = c === 'T' ? TUNNEL_H : ROOM_H; face([x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1], [0, -1, 0], c === 'T' ? 0x5b8df0 : 0x4a5688);
   }
+  // a roof at night: over the low wall there's a skyline instead of walls
+  const skyline = (P, x, z, dx, dz) => {
+    const k = x * 7 + z * 13, tall = 1 + (k % 5) * 0.32, q = (u0, u1, y0, y1, col) => { const c = hex(col); chunk(x, z).quad(P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1), c, c, c, c); };
+    q(0, 1, tall, ROOM_H, 0x0b1230); q(0, 1, 0, tall, k % 2 ? 0x1c2756 : 0x222f63);
+    for (let i = 0; i < 2; i++) for (let y = 0.9; y < tall - 0.25; y += 0.4) if ((k + i * 3 + Math.round(y * 10)) % 3) q(0.18 + i * 0.4, 0.38 + i * 0.4, y, y + 0.2, (k + i) % 4 ? 0xe0a95e : 0x3a4c8c);
+  };
   // sides of every block that touch open floor
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
     const c = level.map[z][x], h = TALL[c]; if (!h || SCENERY.includes(c)) continue;
@@ -153,6 +190,7 @@ function buildLevel() {
         face(P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1), n, col);
       };
       if (c === '#' && oc === 'T') strip(0, TUNNEL_H, (x + z) % 2 ? 0xe8574f : 0x4fb38a);
+      else if (c === '#' && zoneAt(x + 0.5 + dx * 0.6, z + 0.5 + dz * 0.6) && zoneAt(x + 0.5 + dx * 0.6, z + 0.5 + dz * 0.6).skyline) skyline((u, y) => [lerp(e[0][0], e[1][0], u), y, lerp(e[0][1], e[1][1], u)], x, z, dx, dz);
       else if (c === '#' || c === 'T') {
         const k = zoneColors(x + 0.5 + dx * 0.6, z + 0.5 + dz * 0.6);
         strip(0, 0.4, k[2]); strip(0.4, 1.1, k[3]); strip(1.1, 1.2, k[4]); strip(1.2, 2.2, k[5]); strip(2.2, 3.2, k[5]);
@@ -166,6 +204,7 @@ function buildLevel() {
         strip(0, 2.1, 0x5f7fae);
         for (let k = 0; k < 3; k++) { const y = 0.1 + k * 0.68; strip(y - 0.07, y, 0xe9f4ff, 0, 1, 0.02); for (let j = 0; j < 3; j++) { const r = (x * 5 + z * 11 + k * 3 + j * 7) % 5; strip(y, y + 0.36, [0xffb3cc, 0xfff0c4, 0x9be3c4, 0xc08a5a, 0xc9b2ff][r], 0.05 + j * 0.32, 0.05 + j * 0.32 + 0.26, 0.015); strip(y + 0.36, y + 0.43, 0xffffff, 0.03 + j * 0.32, 0.33 + j * 0.32, 0.02); } }
       }
+      else if (c === 'V') { strip(0, 0.8, 0x7d5054); strip(0.66, 0.8, 0xb9a8a0, 0, 1, 0.03); strip(0.3, 0.34, 0x6a4348, 0, 1, 0.01); }
       else if (c === 'Y') { strip(0, 0.9, 0xd9a94e); for (let k = 0; k < 4; k++) strip(0.1 + k * 0.2, 0.16 + k * 0.2, k % 2 ? 0xf0c874 : 0xc08f3a, 0, 1, 0.01); strip(0, 0.9, 0xb5613d, 0.24, 0.3, 0.018); strip(0, 0.9, 0xb5613d, 0.7, 0.76, 0.018); }
       else if (c === 'G') { strip(0, 1.9, 0x343d78); strip(0.15, 0.3, 0xffc15e, 0, 1, 0.015); strip(1.6, 1.75, 0xffc15e, 0, 1, 0.015); strip(0.45, 1.45, 0x232a5c, 0.12, 0.88, 0.015); }
       else {
@@ -176,7 +215,7 @@ function buildLevel() {
         }
       }
     }
-    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff, Y: 0xf0c874 }[c] || 0x59639c);
+    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff, Y: 0xf0c874, V: 0xcbbab2 }[c] || 0x59639c);
     // a few loose things on tables, picked by position so they're always the same
     const r = (x * 5 + z * 3) % 7, cx = x + 0.5, cz = z + 0.5;
     if (c === 'W' && r < 5) { prop(cx - 0.2, cz, box(0.22, 0.16, 0.22), at(cx - 0.2, 1.03, cz, 0, r), TOYS[r]); if (r % 2) prop(cx + 0.22, cz, ball(0.1, 8), at(cx + 0.22, 1.05, cz + 0.1), TOYS[(r + 2) % 5]); }
@@ -200,6 +239,30 @@ function buildLevel() {
     const cx = x + 1, turn = new THREE.Matrix4().makeRotationY(z % 2 ? 0 : Math.PI).setPosition(cx, 0.1, cz);
     prop(cx, cz, box(1.9, 0.12, 0.5), at(cx, 0.06, cz), 0x59639c); for (const [g, m, col] of bikeParts(BIKE_COLORS[(x + z) % 5])) prop(cx, cz, g, turn.clone().multiply(m), col);
   }
+  // bunk beds (two squares each) and real hydrants
+  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
+    const c = level.map[z][x], cz = z + 0.5;
+    if (c === 'U') for (const [g, m, col] of hydrantParts()) prop(x + 0.5, cz, g, new THREE.Matrix4().makeTranslation(x + 0.5, 0, cz).multiply(m), col);
+    if (c !== 'M' || level.map[z][x - 1] === 'M' && (x - level.map[z].indexOf('M')) % 3) continue;
+    const cx = x + 1, B = (w, h, d, dx, y, dz, col) => prop(cx, cz, box(w, h, d), at(cx + dx, y, cz + dz), col);
+    for (const sx of [-0.93, 0.93]) for (const sz of [-0.42, 0.42]) B(0.08, 1.7, 0.08, sx, 0.85, sz, 0x8a5a3c);
+    for (const [y, col] of [[0.42, 0xe8574f], [1.28, 0x5b8df0]]) { B(1.9, 0.12, 0.9, 0, y - 0.08, 0, 0x8a5a3c); B(1.8, 0.16, 0.82, 0, y + 0.05, 0, 0xf4f6ff); B(1.25, 0.18, 0.86, 0.26, y + 0.06, 0, (x + z) % 2 ? col : 0x4fb38a); B(0.36, 0.14, 0.6, -0.66, y + 0.16, 0, 0xfff0c4); }
+  }
+  // fire poles and ladders, with the hole at one end and the way out at the other
+  for (const l of level.links || []) {
+    const disc = (x, y, z, r, col, up) => { const g = new THREE.CircleGeometry(r, 24); chunk(x, z).add(g, at(x, y, z, up ? -Math.PI / 2 : Math.PI / 2), () => hex(col)); }, [ax, az] = l.from, [bx, bz] = [l.to[0] + Math.sin(l.yaw) * 0.6, l.to[1] + Math.cos(l.yaw) * 0.6], R = Math.PI / 2;   // you land just in front of the pole
+    if (l.kind === 'pole') {
+      const top = isOut(ax, az) ? 2.3 : ROOM_H, gold = 0xffd45e;
+      disc(ax, 0.012, az, 0.62, 0xffc15e, true); disc(ax, 0.018, az, 0.5, 0x080c22, true); prop(ax, az, drum(0.055, 0.055, top, 10), at(ax, top / 2, az), gold);
+      if (top < ROOM_H) prop(ax, az, ball(0.11, 10), at(ax, top, az), 0xe8574f);
+      disc(bx, ROOM_H - 0.012, bz, 0.62, 0xffc15e, false); disc(bx, ROOM_H - 0.02, bz, 0.5, 0x080c22, false); prop(bx, bz, drum(0.055, 0.055, ROOM_H, 10), at(bx, ROOM_H / 2, bz), gold); prop(bx, bz, drum(0.5, 0.5, 0.06, 20), at(bx, 0.03, bz), 0x5b8df0);
+    } else {
+      disc(ax, ROOM_H - 0.012, az, 0.5, 0x080c22, false); disc(ax, 0.012, az, 0.56, 0x66ffd6, true); disc(ax, 0.016, az, 0.48, 0x8d95b4, true);
+      for (const s of [-0.26, 0.26]) prop(ax, az, box(0.07, ROOM_H, 0.07), at(ax + s, ROOM_H / 2, az - 0.36), 0xffc15e);
+      for (let y = 0.3; y < ROOM_H; y += 0.36) prop(ax, az, drum(0.03, 0.03, 0.5, 8), at(ax, y, az - 0.36, 0, 0, R), 0xf4f6ff);
+      disc(bx, 0.012, bz, 0.56, 0x8d95b4, true); disc(bx, 0.016, bz, 0.46, 0x59639c, true);
+    }
+  }
   // giant stuffed bears
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) if (level.map[z][x] === 'B') {
     const cx = x + 0.5, cz = z + 0.5, fur = 0xd79a5e, soft = 0xf5d9ae, P = (r, dx, y, dz, col, n = 12) => prop(cx, cz, ball(r, n), at(cx + dx, y, cz + dz), col);
@@ -217,15 +280,15 @@ function buildLevel() {
   // tall windows with a night sky; side 0 faces down the map, 1 faces right, 2 faces up
   const sky = v => v > 2.2 ? hex(0x3f62c4) : hex(0x6f93ea);
   for (const [x, z, side] of level.windows) for (const [a, b] of [[-0.62, -0.03], [0.03, 0.62]]) for (const [y0, y1] of [[1.35, 1.95], [2.0, 2.7]]) {
-    const P = (u, y) => side === 1 ? [x, y, z - u] : [side === 2 ? x - u : x + u, y, z], lamp = side === 0 && isOut(x, z), c0 = lamp ? hex(0xffb95e) : sky(y0), c1 = lamp ? hex(0xffe2a6) : sky(y1);   // from the street, shop windows glow
+    const P = (u, y) => side === 1 ? [x, y, z - u] : side === 3 ? [x, y, z + u] : [side === 2 ? x - u : x + u, y, z], lamp = side === 0 && isOut(x, z), c0 = lamp ? hex(0xffb95e) : sky(y0), c1 = lamp ? hex(0xffe2a6) : sky(y1);   // from the street, shop windows glow
     chunk(x, z).quad(P(a, y0), P(b, y0), P(b, y1), P(a, y1), c0, c0, c1, c1);
   }
   const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const s of shapes.values()) { const m = s.mesh(); m.material = mat; g.add(m); }
   // stars and a moon over whatever is outdoors
-  const sky_ = level.zones.find(q => q.outdoors);
-  if (sky_) {
-    const oz = (sky_.at[1] + sky_.at[3]) / 2;
+  const skies = level.zones.filter(q => q.outdoors);
+  if (skies.length) {
+    const oz = (skies[0].at[1] + skies[skies.length - 1].at[3]) / 2;
     const st = new Shape(); for (let i = 0; i < 46; i++) { const a = i * 2.4, y = 9 + (i * 7) % 16, r = 26, q = 0.07 + (i % 3) * 0.04; st.add(box(q, q, q), at(MAP_W / 2 + Math.cos(a) * r, y, oz + Math.sin(a) * r), () => hex(0xdfe8ff)); }
     st.add(ball(1.5, 18), at(MAP_W + 18, 12, oz), () => hex(0xfff0c4)); const m = st.mesh(); m.material = mat; m.frustumCulled = false; g.add(m);
   }
@@ -237,7 +300,7 @@ function buildLevel() {
 }
 
 // what each laser setting looks like: lens and beam color, then beam width
-const LASER_LOOK = { whisper: [0x59ffd0, 1], popcorn: [0xffc94a, 0.7], prism: [0xff8ee0, 0.8], stargazer: [0x8fc0ff, 1.7] };
+const LASER_LOOK = { whisper: [0x59ffd0, 1], popcorn: [0xffc94a, 0.7], prism: [0xff8ee0, 0.8], stargazer: [0x8fc0ff, 1.7], hose: [0x8fdcff, 3] };
 
 /* ---------- mission things that move or change: doors, key, vest, bell, charger, exit ---------- */
 const mix = (list, col) => { const s = new Shape(); for (const [g, m, c] of list) s.add(g, m, toy(c || col)); return s.mesh(); };
@@ -247,24 +310,28 @@ function buildProps() {
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
     const c = L.map[z][x]; if (c !== 'K' && c !== 'X') continue;
     const across = /[#X]/.test(L.map[z][x - 1]) && /[#X]/.test(L.map[z][x + 1]);    // does the wall run left to right here?
-    const col = c === 'K' ? 0xe07a4f : 0x4f7be0, m = mix([[box(1, 3.2, 0.24), at(0, 1.6, 0), col], [box(0.8, 1.1, 0.28), at(0, 2.1, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [box(0.8, 0.9, 0.28), at(0, 0.75, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [ball(0.1), at(0.33, 1.3, 0.15), 0xffd45e], [ball(0.1), at(0.33, 1.3, -0.15), 0xffd45e]]);
+    const col = c === 'K' ? 0xe07a4f : 0x4f7be0; let m = mix([[box(1, 3.2, 0.24), at(0, 1.6, 0), col], [box(0.8, 1.1, 0.28), at(0, 2.1, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [box(0.8, 0.9, 0.28), at(0, 0.75, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [ball(0.1), at(0.33, 1.3, 0.15), 0xffd45e], [ball(0.1), at(0.33, 1.3, -0.15), 0xffd45e]]);
+    if (L.garage && c === 'X') m = mix([0, 1, 2, 3].flatMap(i => [[box(1, 0.78, 0.2), at(0, 0.4 + i * 0.8, 0), i % 2 ? 0xe6e9f6 : 0xf4f6ff], [box(1, 0.05, 0.24), at(0, 0.02 + i * 0.8, 0), 0xb0b8d8], ...(i === 2 ? [[box(0.7, 0.4, 0.22), at(0, 2, 0), 0x3f62c4]] : [])]));
     m.position.set(x + 0.5, 0, z + 0.5); if (!across) m.rotation.y = H; g.add(m); p.doors.push({ m, letter: c, x: x + 0.5, z: z + 0.5, across, u: 0 });
   }
   const glow = (col, size) => { const s = new THREE.Sprite(glowMat(col)); s.scale.set(size, size, 1); return s; };
-  p.key = new THREE.Group(); p.key.add(mix([[new THREE.TorusGeometry(0.13, 0.045, 8, 16), at(0, 0.16, 0), 0xffd45e], [box(0.07, 0.34, 0.06), at(0, -0.14, 0), 0xffd45e], [box(0.14, 0.06, 0.06), at(0.08, -0.27, 0), 0xffd45e], [box(0.11, 0.06, 0.06), at(0.07, -0.15, 0), 0xffd45e]]), glow(0xffb84a, 1));
-  p.key.position.set(...L.key);
+  if (L.key) { p.key = new THREE.Group(); p.key.add(mix([[new THREE.TorusGeometry(0.13, 0.045, 8, 16), at(0, 0.16, 0), 0xffd45e], [box(0.07, 0.34, 0.06), at(0, -0.14, 0), 0xffd45e], [box(0.14, 0.06, 0.06), at(0.08, -0.27, 0), 0xffd45e], [box(0.11, 0.06, 0.06), at(0.07, -0.15, 0), 0xffd45e]]), glow(0xffb84a, 1));
+  p.key.position.set(...L.key); g.add(p.key); }
   p.vest = new THREE.Group(); p.vest.add(mix([[box(0.42, 0.44, 0.18), at(0, 0, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(-0.15, 0.3, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(0.15, 0.3, 0), 0x5b8df0], [box(0.44, 0.08, 0.2), at(0, -0.1, 0), 0xffd45e]]), glow(0x5b8df0, 1.1));
-  p.vest.position.set(...L.vest);
+  p.vest.position.set(...L.vest); g.add(p.vest);
   // Madame Wideawake's plan: a rolled-out sheet with a moon crossed out
   p.plan = new THREE.Group(); if (L.book) p.plan.add(mix([[box(0.4, 0.1, 0.5), at(0, 0, 0), 0xfff0c4], [box(0.44, 0.03, 0.54), at(0, 0.06, 0), 0xe58aa4], [box(0.44, 0.03, 0.54), at(0, -0.06, 0), 0xe58aa4], [ball(0.08), at(0, 0.09, -0.04), 0xffffff], [box(0.05, 0.02, 0.2), at(0, 0.085, 0.12), 0xe0a565]]), glow(0xffb3cc, 1.3));
   else if (L.trophy) p.plan.add(mix([[drum(0.2, 0.09, 0.28, 16), at(0, 0.2, 0), 0xffd45e], [drum(0.04, 0.04, 0.16, 8), at(0, 0, 0), 0xffd45e], [box(0.26, 0.12, 0.26), at(0, -0.12, 0), 0x59407c], [new THREE.TorusGeometry(0.09, 0.025, 8, 14), at(0.2, 0.22, 0), 0xffd45e], [new THREE.TorusGeometry(0.09, 0.025, 8, 14), at(-0.2, 0.22, 0), 0xffd45e]]), glow(0xffb84a, 1.3));
+  else if (L.helmet) p.plan.add(mix([[drum(0.3, 0.34, 0.05, 20), at(0, -0.02, 0), 0xffc53d], [ball(0.24, 16), at(0, 0, 0), 0xffd45e], [box(0.05, 0.1, 0.42), at(0, 0.2, 0), 0xf0a92e], [box(0.16, 0.2, 0.04), at(0, 0.12, 0.25, -0.2), 0xe8574f]]), glow(0xffb84a, 1.4));
   else { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: picture(256, 192, g => { g.fillStyle = '#2f55b8'; g.fillRect(0, 0, 256, 192); g.strokeStyle = 'rgba(255,255,255,.28)'; for (let i = 16; i < 256; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(24, 92, 56, 66); g.strokeRect(96, 66, 60, 92); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(198, 54, 27, 0, 7); g.fill(); g.strokeStyle = '#ff7a5c'; g.lineWidth = 9; g.beginPath(); g.moveTo(166, 86); g.lineTo(230, 22); g.stroke(); }) })); sheet.rotation.x = -0.9; p.plan.add(sheet, glow(0x7aa5ff, 1.3)); }
   p.plan.position.set(...L.plan); p.plan.rotation.y = Math.PI; g.add(p.plan);   // faces the way you walk up to it
-  // charging station: a glowing core on top and coils on the front
   p.mouse = mix([[ball(0.13, 12), at(0, 0.12, 0), 0xc9d3f2], [ball(0.09, 10), at(0, 0.1, -0.13), 0xc9d3f2], [ball(0.06, 8), at(-0.08, 0.24, -0.08), 0xffb3cc], [ball(0.06, 8), at(0.08, 0.24, -0.08), 0xffb3cc], [ball(0.03, 6), at(0, 0.11, -0.22), 0xe8574f], [box(0.03, 0.14, 0.03), at(0, 0.28, 0.06), 0xffd45e], [box(0.15, 0.07, 0.03), at(0, 0.36, 0.06), 0xffd45e]]);
+  g.add(p.mouse);
   if (L.robot) { p.pal = makeBot('pal'); world.remove(p.pal.g); p.pal.g.scale.setScalar(0.62); p.pal.icon.visible = false; g.add(p.pal.g); }
   // laser settings lying around: a lens in that setting's color
   p.gear = L.gear.map(q => { const m = new THREE.Group(), col = LASER_LOOK[q.laser][0]; m.add(mix([[drum(0.15, 0.15, 0.09, 18), at(0, 0, 0, H), col], [drum(0.19, 0.19, 0.05, 18), at(0, 0, 0, H), 0xf4f6ff], [box(0.06, 0.13, 0.06), at(0, -0.22, 0), 0xe8574f]]), glow(col, 1)); m.position.set(...q.at); g.add(m); return m; });
+  if (L.engine) { p.engine = makeEngine(); p.engine.g.position.set(L.engine.at[0], 0, L.engine.at[1]); g.add(p.engine.g); p.pups = L.pups.map(q => { const v = makePup(q.col); g.add(v.g); return v; }); for (const q of L.engine.pads) { const m = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc15e })); m.rotation.x = -H; m.position.set(q[0], 0.02, q[1]); g.add(m); } return p; }
+  // charging station: a glowing core on top and coils on the front
   p.core = new THREE.Mesh(drum(0.34, 0.42, 0.7, 16), new THREE.MeshBasicMaterial({ color: 0x66ffe0 })); p.core.position.set(L.station[0], 2.25, L.station[1]);
   p.coreGlow = glow(0x59ffd0, 2.6); p.coreGlow.position.copy(p.core.position); p.lever = mix([[box(0.12, 0.44, 0.12), at(0, 0.2, 0), 0xf4f6ff], [ball(0.12), at(0, 0.45, 0), 0xe8574f]]);
   p.lever.position.set(L.station[0], 0.85, L.station[1] + 1.1); if (L.book) p.core.scale.set(1, 0.7, 1);
@@ -277,25 +344,43 @@ function buildProps() {
   // the way out: the agent's scooter by a glowing ring
   p.exit = new THREE.Mesh(new THREE.RingGeometry(L.exit[2] - 0.16, L.exit[2], 32), new THREE.MeshBasicMaterial({ color: 0x66ffd6 })); p.exit.rotation.x = -H; p.exit.position.set(L.exit[0], 0.02, L.exit[1]);
   const sc = mix([[drum(0.2, 0.2, 0.09), at(-0.45, 0.2, 0, H), 0x2a3158], [drum(0.2, 0.2, 0.09), at(0.45, 0.2, 0, H), 0x2a3158], [box(0.8, 0.1, 0.24), at(0, 0.27, 0), 0x3fb7a4], [box(0.4, 0.34, 0.24), at(0.36, 0.5, 0), 0x3fb7a4], [box(0.44, 0.09, 0.26), at(0.36, 0.71, 0), 0xf0c49c], [box(0.08, 0.8, 0.1), at(-0.42, 0.62, 0, 0, 0, -0.16), 0x3fb7a4], [box(0.07, 0.07, 0.6), at(-0.36, 1.04, 0), 0x2a3158], [ball(0.1), at(-0.52, 0.88, 0), 0xffe2a6]]);
-  sc.position.set(L.exit[0] + 1.3, 0, L.exit[1] - 0.9); g.add(p.key, p.vest, p.core, p.coreGlow, p.lever, p.mouse, p.bell, p.pad, p.exit, sc);
+  sc.position.set(L.exit[0] + 1.3, 0, L.exit[1] - 0.9); g.add(p.core, p.coreGlow, p.lever, p.bell, p.pad, p.exit, sc);
   return p;
 }
 function drawProps(dt) {
   const p = props; if (!level.jobs) return;
   const t = clock;
-  p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05;
-  p.plan.visible = jobs().some(j => j.id === 'photo') && !((level.book || level.trophy) && mission.photo); p.plan.children[1].visible = !mission.photo;
+  if (p.key) { p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05; }
+  p.plan.visible = jobs().some(j => j.id === 'photo') && !((level.book || level.trophy || level.helmet) && mission.photo); p.plan.children[1].visible = !mission.photo;
   p.gear.forEach((m, i) => { m.visible = !(gear.got & 1 << i); m.rotation.y = t * 1.8; });
   const mo = gear.mouse; p.mouse.visible = !!mo; if (mo) { p.mouse.position.set(mo.x, Math.abs(Math.sin(t * 14)) * (mo.t > 1.6 ? 0.05 : 0.015), mo.z); p.mouse.rotation.y = mo.yaw + (mo.t > 1.6 ? Math.sin(t * 5) * 0.5 : 0); }
   if (p.pal) { const on = jobs().some(j => j.id === 'robot'); p.pal.g.visible = on; p.pal.g.position.set(pal.x, 0, pal.z); p.pal.body.rotation.y = pal.yaw; p.pal.body.position.y = mission.robot ? Math.abs(Math.sin(t * 6)) * 0.05 : 0; p.pal.screen.material.map = faceTex[mission.robot ? 'patrol' : 'curious']; p.pal.button.material.color.setHex(mission.robot ? 0x66ffe0 : 0xffd45e); }
   p.vest.visible = !mission.vest; p.vest.rotation.y = t * 1.4;
+  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); if ((level.bike || level.garage) && d.letter === 'X') { d.m.scale.y = 1 - d.u * 0.92; d.m.position.y = ROOM_H * d.u * 0.92; } else d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }   // a garage door rolls up, the others slide
+  if (p.engine) { drawEngine(p, t, dt); return; }
   p.coreGlow.visible = !mission.power; p.core.material.color.setHex(mission.power ? 0x2b3568 : 0x66ffe0); p.coreGlow.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.5); p.pad.material.color.setHex(mission.power ? 0x3a4a86 : 0xffc15e);
   p.lever.rotation.x += ((mission.power ? 2.2 : 0.3) - p.lever.rotation.x) * ease(8, dt);
   if (p.wheel) { p.spin = lerp(p.spin === undefined ? 3 : p.spin, mission.power ? 0 : 3, ease(1.2, dt)); p.wheel.rotation.z -= p.spin * dt; }
   if (p.bike) { p.bike.visible = !ride.on; p.bike.position.set(ride.x, 0, ride.z); p.bike.rotation.y = ride.yaw + Math.PI / 2; }
   p.bellGlow.visible = mission.bell > 0; p.bellGlow.material.opacity = 0.4 + 0.3 * Math.sin(t * 6);   // about one soft pulse a second
   p.exit.visible = mission.power; p.exit.scale.setScalar(1 + 0.04 * Math.sin(t * 3));
-  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); if (level.bike && d.letter === 'X') { d.m.scale.y = 1 - d.u * 0.92; d.m.position.y = ROOM_H * d.u * 0.92; } else d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }   // a garage door rolls up, the others slide
+}
+/* the fire engine and its pups */
+let out_ = 0;                                                            // seconds since you climbed aboard
+function drawEngine(p, t, dt) {
+  const on = mission.engine, z = level.engine.at[1] + out_ * out_ * 0.68;
+  p.engine.g.position.set(level.engine.at[0] + (on ? Math.sin(t * 41) * 0.006 : 0), 0, z);
+  p.engine.lights.forEach((s, i) => { s.visible = on; s.material.opacity = 0.45 + 0.35 * Math.sin(t * 5 + i * Math.PI); });   // under one soft pulse a second
+  p.pups.forEach((v, i) => {
+    const q = pups[i]; v.g.visible = !!q && !(q.wait > 0); if (!q) return;
+    v.g.position.set(q.x, q.y, q.z + (on ? z - level.engine.at[1] : 0)); v.body.rotation.set(0, q.yaw, 0); v.body.position.y = q.up ? Math.abs(Math.sin(t * 7 + i)) * 0.05 : Math.sin(t * 1.6 + i) * 0.008;
+    v.screen.material.map = faceTex[q.up ? 'patrol' : 'asleep']; v.tail.rotation.z = q.up ? Math.sin(t * 13 + i) * 0.5 : 0; v.glow.visible = !q.up; v.glow.material.opacity = 0.3 + 0.12 * Math.sin(t * 2.2);
+  });
+}
+// once the round is won you ride in the front seat, out through the garage door
+function rollOut(dt) {
+  if (state !== 'won' || !level.engine) { out_ = 0; return; }
+  out_ += dt; const [x, z] = level.engine.at; me.x += (x - me.x) * ease(9, dt); me.z = lerp(me.z, z + 3.6 + out_ * out_ * 0.68, ease(12, dt)); me.eye += (1.95 - me.eye) * ease(8, dt); me.yaw += wrapPi(DOWN - me.yaw) * ease(8, dt); me.pitch *= 1 - ease(8, dt);
 }
 
 /* ---------- show a level; each one is built once and kept ---------- */
@@ -330,6 +415,8 @@ const gadget = new THREE.Group();
 }
 // handlebars, while you ride
 const bars = mix([[box(0.62, 0.035, 0.035), at(0, 0, 0), 0x23284e], [box(0.13, 0.055, 0.055), at(-0.3, 0, 0), 0xff7a2a], [box(0.13, 0.055, 0.055), at(0.3, 0, 0), 0xff7a2a], [box(0.2, 0.16, 0.03), at(0, 0.03, -0.05, -0.3), 0xf4f6ff], [box(0.12, 0.03, 0.035), at(0, 0.03, -0.03, -0.3), 0xe8574f]]); hands.add(bars);
+// the fire hose nozzle, while you guard the engine
+const hoseView = mix([[drum(0.05, 0.075, 0.26, 16), at(0, 0, -0.1, -Math.PI / 2), 0xffd45e], [drum(0.085, 0.085, 0.05, 16), at(0, 0, 0.04, Math.PI / 2), 0xf4f6ff], [drum(0.075, 0.085, 0.5, 16), at(0.02, -0.06, 0.28, Math.PI / 2 - 0.25), 0xe0544a], [box(0.04, 0.16, 0.05), at(0, -0.1, 0), 0x23284e], [ball(0.085), at(0.012, -0.09, 0.1), 0xf0c49c]]); hands.add(hoseView);
 const flash = new THREE.Sprite(glowMat(0x7dffe0)); flash.scale.set(0.22, 0.22, 1); hands.add(flash);
 let kick = 0, sway = 0, bobX = 0, bobY = 0;
 
@@ -347,7 +434,7 @@ const tmp = new THREE.Vector3();
 function draw(dt) {
   const zoom = inp.aim && state === 'play' ? gun().zoom || 0.6 : 1, f = fov * zoom;
   cam.fov += (f - cam.fov) * ease(16, dt); cam.updateProjectionMatrix();
-  cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
+  rollOut(dt); cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
 
   clock += dt; drawProps(dt);
   for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
@@ -355,6 +442,10 @@ function draw(dt) {
     const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
     v.g.position.set(b.x, 0, b.z); v.g.visible = true; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
+    if (b.type === 'hydrant') {                                          // the costume pops up and off when it's found out
+      const c = v.g.userData.costume, hid = b.mood === 'hidden'; c.userData.u = hid ? 0 : Math.min(1, (c.userData.u || 0) + dt * 2.5); const u = c.userData.u;
+      c.visible = u < 1; c.position.set(0, u * 1.9, 0); c.rotation.set(u * 2.4, b.yaw, 0); c.scale.setScalar(1 - u * 0.6); v.body.visible = !hid; if (hid) { c.scale.set(1 + 0.012 * Math.sin(clock * 5), 1, 1); v.icon.visible = false; v.mood = 'hidden'; return; }
+    }
     const mood = b.mood === 'search' ? 'curious' : b.mood;
     if (v.mood !== mood) {
       v.mood = mood; v.screen.material.map = faceTex[mood]; v.button.material.color.setHex(asleep ? 0x3a4a86 : mood === 'chase' ? 0xff7a5c : mood === 'curious' ? 0xffd45e : 0x66ffe0);
@@ -364,6 +455,7 @@ function draw(dt) {
     v.icon.position.set(0, 1.92 + (asleep ? Math.sin(b.sleepT * 1.6) * 0.07 : 0), 0);
   });
   ballView.forEach((m, i) => { const p = balls[i]; m.visible = !!p; if (p) { m.position.set(p.x, p.y, p.z); m.rotation.set(p.t * 9, p.t * 7, 0); } });
+  drawWater(dt);
   for (const b of beams) if (b.visible) { b.userData.t += dt; const u = 1 - b.userData.t / 0.15; if (u <= 0) b.visible = false; else { b.material.opacity = u; b.scale.x = b.scale.y = (0.008 + 0.014 * u) * b.userData.wide; } }
   for (const s of sparks) if (s.visible) { s.userData.t += dt; const u = s.userData.t / 0.28; if (u >= 1) s.visible = false; else { s.scale.setScalar(s.userData.size * (0.5 + u)); s.material.opacity = 1 - u; } }
 
@@ -371,11 +463,12 @@ function draw(dt) {
   kick = Math.max(0, kick - dt * 6); const v = Math.hypot(me.vx, me.vz) / 4.2; sway += v * dt * 9;
   bobX = Math.sin(sway) * 0.008 * v; bobY = -Math.abs(Math.cos(sway)) * 0.011 * v;
   // when the store is saved, its lights go down for the night
-  if (room) { const w = state === 'won' && level.jobs ? 0.38 : 1, c = room.userData.mat.color; const q = c.r + (w - c.r) * ease(2.2, dt); c.setRGB(q, q, lerp(1, q, 0.8)); }
+  if (room) { const w = state === 'won' && level.jobs ? level.engine ? 0.8 : 0.38 : 1, c = room.userData.mat.color; const q = c.r + (w - c.r) * ease(2.2, dt); c.setRGB(q, q, lerp(1, q, 0.8)); }
   const hand = save.lefty ? -1 : 1, narrow = Math.min(1, W / H), in_ = inp.aim ? 0.35 : 1;
   gadget.position.set(hand * (0.23 * in_ * (0.5 + 0.5 * narrow)) + bobX, (inp.aim ? -0.25 : -0.2) + bobY + kick * 0.01, -0.62 + kick * 0.04); gadget.scale.set(hand * 0.62, 0.62, 0.62);
   gadget.rotation.set(0.07 + kick * 0.08, hand * 0.1 * in_, 0);
   flash.position.set(gadget.position.x - hand * 0.015, gadget.position.y + 0.012, gadget.position.z - 0.17); flash.material.opacity = kick * 0.75; flash.visible = kick > 0.02;
+  hoseView.visible = gear.now === 'hose'; gadget.visible = !hoseView.visible && !(state === 'won' && level.engine); if (hoseView.visible) { hoseView.position.copy(gadget.position); hoseView.scale.copy(gadget.scale); hoseView.rotation.set(0.05, hand * 0.08, 0); }
   gadget.userData.lens.material.color.setHex(me.hot ? 0xff7a5c : me.heat > 0.75 ? 0xff9a5c : LASER_LOOK[gear.now][0]);
   bars.visible = ride.on; if (ride.on) { bars.position.set(0, -0.31 + Math.sin(clock * 38) * 0.0015, -0.72); bars.rotation.z = clamp(-inp.mx * 0.12, -0.12, 0.12); }
   handCam.updateProjectionMatrix();
@@ -384,14 +477,30 @@ function draw(dt) {
   if (state === 'play' || state === 'pause') { renderer.clearDepth(); renderer.render(hands, handCam); }
 }
 renderer.info.autoReset = false;
+// water from the hose: a stream of blobs that arcs a little and splashes where it lands
+const drops = pool(14, () => new THREE.Mesh(new THREE.IcosahedronGeometry(0.075, 0), new THREE.MeshBasicMaterial({ color: 0xa8e4ff, transparent: true, opacity: 0.85 })));
+let nextDrop = 0;
+function showWater(o) {
+  const hand = save.lefty ? -1 : 1, d = drops[nextDrop++ % drops.length];
+  tmp.set(hand * 0.2, -0.2, -0.8).applyEuler(cam.rotation); d.userData = { t: 0, a: [me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z], b: [o.x, o.y, o.z], hit: o.hit }; d.visible = true;
+}
+function drawWater(dt) {
+  for (const d of drops) if (d.visible) {
+    const q = d.userData, l = Math.hypot(q.b[0] - q.a[0], q.b[2] - q.a[2]); q.t += dt * 16 / Math.max(1, l);
+    if (q.t >= 1) { d.visible = false; spark(...q.b, q.hit ? 0.8 : 0.45, 0x8fdcff); continue; }
+    d.position.set(lerp(q.a[0], q.b[0], q.t), lerp(q.a[1], q.b[1], q.t) + Math.sin(q.t * Math.PI) * 0.12, lerp(q.a[2], q.b[2], q.t)); d.scale.setScalar(0.7 + q.t * 1.3); d.rotation.set(q.t * 9, q.t * 5, 0);
+  }
+}
 
 // a pulse just fired: show it leaving the gadget's lens
 function showPulse(o) {
-  if (o.first) kick = 1;
+  if (o.id === 'hose') showWater(o);
+  else spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, LASER_LOOK[o.id][0]);
+  if (o.first && o.id !== 'hose') kick = 1;
   const look = LASER_LOOK[o.id];
   // the gadget is drawn with its own lens, so a wider view needs the beam to start farther out
   const b = beams[nextBeam++ % beams.length], hand = save.lefty ? -1 : 1, wide = Math.tan(cam.fov * RAD / 2) / Math.tan(59 * RAD / 2);
   tmp.set(hand * (inp.aim ? 0.09 : 0.24 * (0.5 + 0.5 * Math.min(1, W / H))), -0.2, -0.95); tmp.x *= wide; tmp.y *= wide; tmp.applyEuler(cam.rotation); b.position.set(me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z);
   tmp.set(o.x, o.y, o.z); const l = b.position.distanceTo(tmp); b.lookAt(2 * b.position.x - o.x, 2 * b.position.y - o.y, 2 * b.position.z - o.z); b.scale.set(0.03, 0.03, l);
-  b.userData.t = 0; b.userData.wide = look[1]; b.visible = true; b.material.opacity = 1; b.material.color.setHex(look[0]); spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, look[0]);
+  b.userData.t = 0; b.userData.wide = look[1]; b.visible = true; b.material.opacity = 1; b.material.color.setHex(look[0]);
 }

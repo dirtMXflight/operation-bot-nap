@@ -11,10 +11,12 @@
      N  giant ice cream cone     I  icy floor: slow to start and slow to stop
      Q  bike on a stand, always two letters side by side (low)
      J  stack of tires (tall)    Y  hay bale (low)
+     M  bunk bed, always two letters side by side (tall)
+     R  the fire engine (tall)   U  fire hydrant (low)     V  low wall around a roof
      P  the agent's starting spot                         .  floor
    ====================================================================== */
 const ROOM_H = 3.2, TUNNEL_H = 1.1;
-const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, O: 0.9, F: 2.1, H: 2.0, N: 2.6, Q: 0.95, J: 1.7, Y: 0.9, T: ROOM_H, K: ROOM_H, X: ROOM_H };
+const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, O: 0.9, F: 2.1, H: 2.0, N: 2.6, Q: 0.95, J: 1.7, Y: 0.9, M: 1.75, R: 2.3, U: 0.9, V: 0.8, T: ROOM_H, K: ROOM_H, X: ROOM_H };
 const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // headings on the map
 
 /* ---------- how hard the bots are ----------
@@ -316,6 +318,118 @@ const LEVELS = {
       { at: [18, 21.5, 23, 24], keys: 'Press C to sneak. The bikes hide you then.', touch: 'Tap Sneak. The bikes hide you then.' },
       { at: [22, 9, 24, 13], keys: 'The parts hatch hides a new laser.', touch: 'The parts hatch hides a new laser.' }
     ]
+  },
+
+  /* The fire station plays differently: no key and no bell. Its three floors sit side by side on one map, joined by
+     `links`: step on a link's first spot and you slide (or climb) to its second. Wake the pups in any order, then
+     start the engine and keep the bots off it while it warms up. */
+  firestation: {
+    name: 'Save the Fire Station', short: 'Fire Station', number: 4, face: RIGHT, view: [13.5, 27.4, 0.75],
+    map: [
+      '################################',
+      '#VVVVVVVVVVVVVV#################',
+      '#V............V#################',
+      '#V.P......C...V#################',
+      '#V............V#################',
+      '#V....C.......V#################',
+      '#VVVVVVVVVVVVVV#################',
+      '################################',
+      '#MM.MM.MM.#..........#.DDDDDD..#',
+      '#.........#..........#.........#',
+      '#.........#..........#.........#',
+      '#MM.MM.MM.....WWWW.............#',
+      '#.............WWWW.......OO.OO.#',
+      '#.........#..........#...OO.OO.#',
+      '#.SS...SS.#.......U..#.........#',
+      '#.........#.CC.......#.S...S...#',
+      '#.........#..........#.........#',
+      '################################',
+      '#..................#...........#',
+      '#..................#.WW.....WW.#',
+      '#.....RRR..........#...........#',
+      '#.....RRR...CC........J........#',
+      '#.....RRR.............J....CC..#',
+      '#.....RRR..........#...........#',
+      '#.....RRR....C.....####..#######',
+      '#.....RRR..........#...........#',
+      '#.....RRR.............SS.SS.SS.#',
+      '#.....................SS.SS.SS.#',
+      '#..CC..........U...#...........#',
+      '####XXXXXXX#####################',
+      '#..............................#',
+      '#..............................#',
+      '#..............................#',
+      '#..............................#',
+      '################################'
+    ],
+    floors: [7, 17],                                                     // map rows that split one floor from the next: nothing is heard across them
+    links: [
+      { kind: 'pole', from: [11.5, 4.5], to: [15.5, 14.5], yaw: UP },
+      { kind: 'pole', from: [5.5, 15.5], to: [2.5, 23.5], yaw: RIGHT },
+      { kind: 'pole', from: [25.5, 15.5], to: [25.5, 20.5], yaw: DOWN },
+      { kind: 'ladder', from: [17.5, 18.5], to: [19.5, 10.5], yaw: DOWN }
+    ],
+    bots: [
+      { type: 'sweeper', loop: [[3.5, 9.5], [8.5, 9.5], [8.5, 12.5], [3.5, 12.5]] },
+      { type: 'hydrant', loop: [[11.7, 9.6]], face: DOWN },
+      { type: 'sweeper', loop: [[23.5, 10.5], [29.5, 10.5], [29.5, 14.5], [23.5, 14.5]] },
+      { type: 'roller', loop: [[4.5, 18.8], [10.5, 18.8], [10.5, 27.8], [4.5, 27.6]] },
+      { type: 'hydrant', loop: [[14.6, 21.6]], face: LEFT },
+      { type: 'lookout', loop: [[29.5, 21.0]], face: LEFT },
+      { type: 'sweeper', loop: [[20.5, 25.4], [29.5, 25.4], [29.5, 28.4], [20.5, 28.4]] },
+      { type: 'hydrant', loop: [[23.5, 13.6]], face: LEFT, from: 1 },
+      { type: 'lookout', loop: [[16.5, 26.5]], face: LEFT, from: 1 }
+    ],
+    lamps: [[2.6, 5.4], [13.3, 5.4], [3, 9.7], [7.5, 9.7], [5, 13], [2.6, 15.6], [12.5, 9.5], [16, 10.4], [19, 14.6], [13, 15.4], [24, 9.7], [28.5, 9.7], [27, 14.6], [23, 14],
+      [3, 19], [12, 19], [3, 24.8], [11, 23.4], [16, 21], [15.5, 26.6], [7.5, 28], [22.5, 20.4], [28.5, 20.4], [21, 25.4], [27.2, 25.5], [24.5, 28.4],
+      [3, 32.6], [12.5, 32.6], [22, 32.6], [29.5, 32.6]],
+    zones: [
+      { name: 'roof', at: [0, 0, 16, 7.5], outdoors: true, skyline: true, colors: [0x6d76a4, 0x66709c, 0x33365a, 0x8a5a5c, 0xb98a5c, 0x7d5054] },
+      { name: 'dorm', at: [0, 7.5, 10.5, 17.5], colors: [0x9a86b8, 0x8f7bae, 0x3a4678, 0x5f7fc0, 0xffd27a, 0xb8c6ee] },
+      { name: 'hall', at: [10.5, 7.5, 21.5, 17.5], colors: [0xc9a27a, 0xbd966e, 0x59382f, 0xc8504a, 0xfff0c4, 0xf2d2b4] },
+      { name: 'kitchen', at: [21.5, 7.5, 32, 17.5], colors: [0xf0e6d2, 0x9fc6b4, 0x2f4a63, 0x4a9f8a, 0xfff0c4, 0xe6efd2] },
+      { name: 'gym', at: [19.5, 17.5, 32, 24], colors: [0x6f9fc4, 0x6896bb, 0x2f3f6e, 0x4f7be0, 0xffd45e, 0xc0d2f2] },
+      { name: 'gear', at: [19.5, 24, 32, 29.5], colors: [0xa89a88, 0x9c8e7c, 0x4b3a3a, 0xd98a3a, 0xf4f6ff, 0xecd2ae] },
+      { name: 'bay', at: [0, 17.5, 19.5, 29.95], colors: [0x9aa0b8, 0x9298b0, 0x3a3f5c, 0xd2483f, 0xf4f6ff, 0xe6d8d2] },
+      { name: 'street', at: [0, 29.95, 32, 35], outdoors: true, skyline: true, colors: [0x66709a, 0x606a94, 0x33365a, 0x8a5a5c, 0xb98a5c, 0x7d5054] }
+    ],
+    windows: [[1.02, 9.7, 1], [1.02, 14.5, 1], [3.5, 16.98, 2], [15.5, 8.02, 0], [30.98, 13, 3], [2, 28.98, 2], [14, 28.98, 2], [30.98, 26, 3]],
+    signs: [
+      { t: 'Bunks', x: 11.02, y: 2.5, z: 12, face: LEFT, w: 1.5, col: '#b9c8ff' },
+      { t: 'Kitchen', x: 20.98, y: 2.5, z: 12, face: RIGHT, w: 1.7, col: '#9af0d0' },
+      { t: 'Station 4', x: 13.2, y: 2.6, z: 8.03, face: DOWN, w: 2, col: '#ffd45e' },
+      { t: 'Slide to the trucks', x: 5.5, y: 2.6, z: 16.97, face: UP, w: 2.2, col: '#ffd45e' },
+      { t: 'Slide to the gym', x: 25.5, y: 2.6, z: 16.97, face: UP, w: 2.2, col: '#ffd45e' },
+      { t: 'Fire Station', x: 8, y: 2.72, z: 18.03, face: DOWN, w: 4.2, col: '#ff8a70' },
+      { t: 'Upstairs', x: 15.6, y: 2.2, z: 18.03, face: DOWN, w: 1.6, col: '#b9c8ff' },
+      { t: 'Gym', x: 18.98, y: 2.6, z: 22, face: RIGHT, w: 1.1, col: '#8fc0ff' },
+      { t: 'Gear', x: 18.98, y: 2.6, z: 27, face: RIGHT, w: 1.2, col: '#ffb35e' }
+    ],
+    pups: [
+      { name: 'Biscuit', at: [1.7, 16.2], col: 0xffd45e }, { name: 'Pickles', at: [30.2, 16.2], col: 0x7ad98a }, { name: 'Bolt', at: [21.2, 22.6], col: 0x7ab8ff },
+      { name: 'Button', at: [30.3, 28.3], col: 0xff9ac0, from: 2 }        // the littlest one hides behind the lockers
+    ],
+    // warm: seconds for the engine to get going, and bots: how many come for it, both by difficulty
+    engine: { at: [7.5, 23.5], half: [1.5, 3.5], warm: [22, 26, 30], bots: [5, 7, 8], pads: [[29.5, 20.4], [1.7, 18.8], [29.4, 27.9], [17.6, 28.2]], grab: [[9.7, 21.5], [5.3, 21.5], [9.7, 25.5], [5.3, 25.5]] },
+    jobs: [
+      { id: 'pups', text: 'Wake every robot fire pup, in any order', short: 'Wake the fire pups', spot: [1.9, 15.6] },
+      { id: 'photo', from: 1, text: 'Save the chief’s golden helmet', short: 'Save the golden helmet', spot: [16, 13.4] },
+      { id: 'engine', text: 'Start the fire engine', short: 'Start the fire engine', spot: [10.2, 25.5] },
+      { id: 'hold', text: 'Keep the bots off it with the fire hose', short: 'Guard the engine', spot: [10.4, 23.5] },
+      { id: 'exit', text: 'Climb aboard and roll out', short: 'Climb aboard', spot: [10.2, 25.5] }
+    ],
+    brief: 'Madame Wideawake put the station’s robot fire pups in sleep mode so nobody can stop her. Drop in from the roof, slide down the poles and wake them up. Then start the fire engine and grab the hose. Careful: some of those hydrants are not hydrants.',
+    vest: [8.9, 1.0, 13.4], plan: [15.9, 1.1, 12.5], helmet: true, garage: true, outro: 2700,
+    gear: [{ laser: 'popcorn', at: [22.6, 1.0, 9.2] }, { laser: 'prism', at: [21.4, 1.0, 20.5] }],
+    words: {
+      saved: 'The Fire Station is saved!', savedLead: 'Lights on, pups aboard! The bots will wash the fire engine in the morning.',
+      act: 'Take the helmet', acted: 'Got the golden helmet!', use: 'Start the engine', crew: 'The engine needs its whole crew.',
+      power: 'Engine on! Grab the hose and keep the bots off it!', ready: 'The engine is ready! Climb aboard!', locked2: 'The garage opens once the fire engine is warm.', door2: 'The garage is opening'
+    },
+    hints: [
+      { at: [2, 2, 5, 6], keys: 'Walk to the pole to slide down.', touch: 'Walk to the pole to slide down.' },
+      { at: [11, 13, 20, 17], keys: 'The pups can be woken in any order.', touch: 'The pups can be woken in any order.' }
+    ]
   }
 };
 
@@ -324,7 +438,10 @@ let level = null, levelId = '', MAP_W = 0, MAP_H = 0;
 const openDoors = new Set();                                            // letters of the doors that are open
 function setLevel(id) { levelId = id; level = LEVELS[id]; MAP_W = level.map[0].length; MAP_H = level.map.length; openDoors.clear(); }
 const cellAt = (cx, cz) => { if (cz < 0 || cz >= MAP_H || cx < 0 || cx >= MAP_W) return '#'; const c = level.map[cz][cx]; return openDoors.has(c) ? '.' : c; };
-const solidAt = (cx, cz) => cellAt(cx, cz) in TALL;
+// poles and ladders: step on one end and you come out at the other. Bots stay on their own floor and walk around them.
+const linkAt = (cx, cz) => (level.links || []).find(l => Math.floor(l.from[0]) === cx && Math.floor(l.from[1]) === cz);
+const floorOf = z => (level.floors || []).filter(f => z > f).length;
+const solidAt = (cx, cz) => cellAt(cx, cz) in TALL || !!(level.links && linkAt(cx, cz));
 // what blocks the agent: like the bots, except that the agent fits in a tunnel
 const blocksAgent = (cx, cz) => { const c = cellAt(cx, cz); return c !== 'T' && c in TALL; };
 const inTunnel = (x, z, r) => { for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) if (cellAt(cx, cz) === 'T') return true; return false; };
@@ -378,7 +495,8 @@ function findPath(ax, az, bx, bz, solid = solidAt) {
   if (s === g) return [[bx, bz]];
   const from = new Int32Array(MAP_W * MAP_H).fill(-1), q = [s]; from[s] = s;
   for (let i = 0; i < q.length && from[g] < 0; i++) {
-    const cx = q[i] % MAP_W, cz = (q[i] / MAP_W) | 0;
+    const cx = q[i] % MAP_W, cz = (q[i] / MAP_W) | 0, l = solid === guideSolid && level.links && linkAt(cx, cz);
+    if (l) { const n = Math.floor(l.to[1]) * MAP_W + Math.floor(l.to[0]); if (from[n] < 0) { from[n] = q[i]; q.push(n); } continue; }   // the agent's way goes down the pole
     for (const [dx, dz] of DIRS) {
       const n = (cz + dz) * MAP_W + cx + dx;
       if (solid(cx + dx, cz + dz) || from[n] >= 0) continue;
