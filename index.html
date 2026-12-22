@@ -1721,7 +1721,7 @@ function makeBot(type) {
   const icon = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); icon.scale.set(0.42, 0.42, 1); icon.visible = false;
   body.add(mesh, screen, button); g.add(body, shade, icon); world.add(g);
   if (type === 'hydrant') { if (!costume) costume = mix(hydrantParts()); const c = costume.clone(); g.add(c); g.userData.costume = c; }
-  return { g, body, mesh, screen, button, icon, mood: '' };
+  return { g, shade, body, mesh, screen, button, icon, mood: '' };
 }
 
 /* a fire hydrant: the real ones just stand there, and a Hydrant bot wears one as a costume */
@@ -2075,7 +2075,7 @@ function draw(dt) {
   for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
   bots.forEach((b, i) => {
     const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
-    v.g.position.set(b.x, 0, b.z); v.g.visible = floorOf(b.z) === here; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
+    v.g.position.set(b.x, 0, b.z); v.g.visible = floorOf(b.z) === here; v.shade.visible = Math.hypot(b.x - me.x, b.z - me.z) < 13; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
     if (b.type === 'hydrant') {                                          // the costume pops up and off when it's found out
       const c = v.g.userData.costume, hid = b.mood === 'hidden'; c.userData.u = hid ? 0 : Math.min(1, (c.userData.u || 0) + dt * 2.5); const u = c.userData.u;
