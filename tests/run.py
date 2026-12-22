@@ -2,7 +2,7 @@
 """Checks for the feel test. Builds the game, then plays it in headless Chrome.
 
     pip install playwright pillow
-    python3 tests/run.py [name ...]        names: rules aim keys touch mouse level levels gear mission shop phone shopphone layout speed
+    python3 tests/run.py [name ...]        names: rules aim keys touch mouse level levels gear mission shop bikes phone shopphone bikesphone layout speed
 
 The game clock is stepped by hand, so results don't depend on this computer's speed.
 """
@@ -226,8 +226,8 @@ def t_layout(b):
         wide = p.evaluate("() => { $('settings').open = true; return $('card').scrollWidth <= innerWidth && $('start').getBoundingClientRect().bottom < innerHeight; }")
         note = p.evaluate("() => { mainButton(false); const r = [$('card').scrollWidth <= innerWidth, $('start').getBoundingClientRect().bottom < innerHeight]; return r[0] && r[1]; }")
         bad = []
-        for lefty, lev in ((False, "training"), (True, "training"), (False, "toystore"), (True, "toystore")):
-            p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev === 'toystore' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) { mission.key = true; gear.has = ['whisper', 'popcorn']; } me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
+        for lefty, lev in ((False, "training"), (True, "training"), (False, "toystore"), (True, "toystore"), (False, "bikeshop"), (True, "bikeshop")):
+            p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev !== 'training' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) { mission.key = true; gear.has = ['whisper', 'popcorn', 'stargazer']; if (lev === 'bikeshop') { gear.now = 'stargazer'; mission.prompt = 'Take the trophy'; } } me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
             bad += p.evaluate(OVERLAP)
         check(f"{name} {w}x{h}: nothing overlaps, Start is visible", wide and note and not bad and p.evaluate("touchOn") == bool(touch), bad or "")
         p.context.close()
@@ -257,11 +257,11 @@ def t_level(b):
     check("line of sight matches a slow, careful check on 3,000 random lines", off == 0, off)
     t = p.evaluate("() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); me.x = 2.5; me.z = 20.5; me.yaw = 0; keys.add('KeyW'); let low = 9; run(6, 60, () => { low = Math.min(low, me.eye); }); keys.clear(); return [me.z, low, me.low]; }")
     check("walking into the play tunnel ducks you through and lets you up", t[0] < 15.7 and t[1] < 1.05 and not t[2], t)
-    w = p.evaluate("""() => ['toystore', 'icecream'].map(id => { fresh(id); let bad = 0; mission.key = true; for (let i = 0; i < 500; i++) { me.energy = 100; if (i % 25 === 0) { do { me.x = 1.5 + (Math.random() * 29 | 0); me.z = 1.5 + (Math.random() * (MAP_H - 3) | 0); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); } keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10);
+    w = p.evaluate("""() => ['toystore', 'icecream', 'bikeshop'].map(id => { fresh(id); let bad = 0; mission.key = true; for (let i = 0; i < 500; i++) { me.energy = 100; if (i % 25 === 0) { do { me.x = 1.5 + (Math.random() * 29 | 0); me.z = 1.5 + (Math.random() * (MAP_H - 3) | 0); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); } keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10);
         if (blocksAgent(Math.floor(me.x), Math.floor(me.z)) || bots.some(b => solidAt(Math.floor(b.x), Math.floor(b.z)))) bad++; } keys.clear(); return [bad, state]; })""")
-    check("nobody gets stuck in either shop in 200 s of random running", w == [[0, "play"], [0, "play"]], w)
-    s = p.evaluate("() => ['toystore', 'icecream'].map(id => { fresh(id); const a = bots.filter(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)).length; run(20); return [a, bots.map(b => b.mood).join()]; })")
-    check("both starting spots are safe places to look around", all(x[0] == 0 and "c" not in x[1].replace("patrol", "") for x in s), s)
+    check("nobody gets stuck in any shop in 200 s of random running", w == [[0, "play"]] * 3, w)
+    s = p.evaluate("() => ['toystore', 'icecream', 'bikeshop'].map(id => { fresh(id); const a = bots.filter(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)).length; run(20); return [a, bots.map(b => b.mood).join()]; })")
+    check("every starting spot is a safe place to look around", all(x[0] == 0 and "c" not in x[1].replace("patrol", "") for x in s), s)
     check("no errors", not p.errors, p.errors or "")
 
 
@@ -345,7 +345,7 @@ def t_gear(b):
       const sleep = (id, dist) => { fresh(); park([[10.5, 14.5 - dist], [17.5, 8.5]]); bots[0].hp = 3; gear.now = id; let t = 0; inp.src = 'mouse'; run(6, 60, () => { me.x = 10.5; me.z = 14.5; bots[0].x = 10.5; bots[0].z = 14.5 - dist; me.energy = 100; face(10.5, .8, 14.5 - dist); inp.tap = 1; if (!t && bots[0].mood === 'asleep') t = roundT; }); return +t.toFixed(2); };
       o.near = Object.keys(LASERS).map(i => sleep(i, 2)); o.far = Object.keys(LASERS).map(i => sleep(i, 9.5)); return o; }""")
     check("every laser setting overheats if you hold it", all(1.5 < x < 9 for x in r["hot"]), r["hot"])
-    check("Prism is best up close and no use far away; Popcorn is the fastest at range", r["near"][2] < r["near"][0] and r["far"][2] == 0 and 0 < r["far"][1] < r["far"][0], r)
+    check("Prism is best up close and no use far away; Popcorn is quick at range; one Stargazer pulse does it", r["near"][2] < r["near"][0] and r["far"][2] == 0 and 0 < r["far"][1] < r["far"][0] and 0 < r["far"][3] <= .05, r)
     k = p.evaluate("""() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = [gear.has.join()]; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.1); o.push(gear.now); [me.x, me.z] = [22.6, 12.3]; run(.1); o.push(gear.has.join(), gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.4); o.push(gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2' })); o.push(gear.now); return o; }""")
     check("lasers are found, then switched with Q or a number", k == ["whisper", "whisper", "whisper,popcorn", "popcorn", "whisper", "popcorn"], k)
     m = p.evaluate("""() => { fresh('toystore'); bots.forEach((b, i) => { if (i !== 3) b.mood = 'asleep'; }); const b = bots[3]; me.x = 2.5; me.z = 14.6; me.yaw = 0; inp.sneak = true; run(.1); const o = []; inp.mouse = 1; run(.1); o.push(gear.mice, !!gear.mouse); me.x = 7; /* step out of the doorway */ let near = 99, seen = 0; run(8.5, 60, () => { if (gear.mouse) near = Math.min(near, Math.hypot(b.x - gear.mouse.x, b.z - gear.mouse.z)); seen = Math.max(seen, b.mood === 'chase' ? 1 : 0); }); o.push(near < 3); run(1); o.push(!gear.mouse); inp.mouse = 1; run(12); inp.mouse = 1; run(.1); o.push(gear.mice, !!gear.mouse); return o; }""")
@@ -370,7 +370,7 @@ def play_all(p, how, place):
         check(f"{LEVELS[place]}, {DIFF_NAMES[d]}, {how}: {'always won' if d == 'spy' else 'can be won'}", won == 3 if d == "spy" else won > 0, f"{won} of {len(runs)}")
 
 
-LEVELS = {"toystore": "Toy Store", "icecream": "Ice Cream Shop"}
+LEVELS = {"toystore": "Toy Store", "icecream": "Ice Cream Shop", "bikeshop": "Bike Shop"}
 
 
 def t_shop(b):
@@ -379,6 +379,25 @@ def t_shop(b):
 
 def t_shopphone(b):
     p = open_page(b, 844, 390, True); play_all(p, "touch", "icecream"); check("no errors", not p.errors, p.errors or "")
+
+
+def t_bikes(b):
+    p = open_page(b); play_all(p, "keys", "bikeshop")
+    r = p.evaluate("""() => { save.diff = 'spy'; fresh('bikeshop'); bots.forEach(b => { b.mood = 'asleep'; }); const o = {}, press = c => dispatchEvent(new KeyboardEvent('keydown', { code: c }));
+      me.x = 5; me.z = 9.6; run(.1); o.shut = !openDoors.has('X'); mission.key = true; openDoors.add('K'); me.x = 9; me.z = 14.6; run(.1); o.ask = mission.prompt; press('KeyE'); run(.1); o.power = mission.power; o.racers = bots.length;
+      bots.forEach(b => { b.mood = 'asleep'; b.x = b.z = 25.4; }); me.x = 5; me.z = 9.6; run(.1); o.open = openDoors.has('X');
+      me.x = 7; me.z = 6.4; run(.1); o.hop = mission.prompt; press('KeyE'); run(.1); o.on = ride.on; me.yaw = RIGHT; me.x = 3; me.z = 6.8; me.vx = me.vz = 0; keys.add('KeyW'); run(3); o.fast = +Math.hypot(me.vx, me.vz).toFixed(1); keys.clear(); run(2);
+      press('KeyC'); run(.1); o.off = !ride.on && Math.hypot(ride.x - me.x, ride.z - me.z) < .5; press('KeyC'); run(.1); o.again = mission.prompt; fresh('bikeshop'); o.reset = !ride.on && ride.x === 7; return o; }""")
+    check("the garage opens with the wheel, and the dirt bike rides fast, parks and resets", r == {"shut": True, "ask": "Stop the wheel", "power": True, "racers": 8, "open": True, "hop": "Ride the bike", "on": True, "fast": 7, "off": True, "again": "Ride the bike", "reset": True}, r)
+    w = p.evaluate("""() => { fresh('bikeshop'); bots.forEach(b => { b.mood = 'asleep'; }); mission.power = true; openDoors.add('X'); openDoors.add('K'); mission.key = true; ride.on = true; me.x = 5; me.z = 6.8; let bad = 0; keys.add('KeyW'); for (let i = 0; i < 400 && state === 'play'; i++) { ride.on = true; me.yaw = Math.random() * 6.28; run(.5, 10); if (near([28.5, 2.4], 4)) { me.x = 5; me.z = 6.8; } if (blocksAgent(Math.floor(me.x), Math.floor(me.z)) || cellAt(Math.floor(me.x), Math.floor(me.z)) === '#') bad++; } keys.clear(); return [bad, state]; }""")
+    check("riding at full speed never goes through a wall, even at 10 fps", w == [0, "play"], w)
+    s = p.evaluate("""() => { fresh('bikeshop'); [me.x, me.z] = [17.5, 11.5]; run(.1); const a = gear.now; inp.aim = true; const f = []; for (const id of ['whisper', 'stargazer']) { gear.now = id; for (let i = 0; i < 60; i++) draw(.05); f.push(Math.round(cam.fov)); } inp.aim = false; return [a, ...f]; }""")
+    check("Stargazer is in the parts room and its scope zooms in closer", s[0] == "stargazer" and s[2] < s[1] - 10, s)
+    check("no errors", not p.errors, p.errors or "")
+
+
+def t_bikesphone(b):
+    p = open_page(b, 844, 390, True); play_all(p, "touch", "bikeshop"); check("no errors", not p.errors, p.errors or "")
 
 
 def t_phone(b):
@@ -392,13 +411,13 @@ def t_phone(b):
 
 def t_speed(b):
     p = open_page(b)
-    r = p.evaluate("""() => { const o = []; for (const id of ['training', 'toystore', 'icecream']) { fresh(id); let calls = 0, tris = 0; if (level.jobs) { gear.mouse = { x: 5, z: 5, yaw: 0, t: 2, squeak: 1 }; mission.bell = 9; sendHelper(); }
+    r = p.evaluate("""() => { const o = []; for (const id of ['training', 'toystore', 'icecream', 'bikeshop']) { fresh(id); let calls = 0, tris = 0; if (level.jobs) { gear.mouse = { x: 5, z: 5, yaw: 0, t: 2, squeak: 1 }; mission.bell = 9; sendHelper(); }
       for (let i = 0; i < 70; i++) { do { me.x = 1.5 + Math.random() * (MAP_W - 3); me.z = 1.5 + Math.random() * (MAP_H - 3); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); me.yaw = Math.random() * 6; for (let k = 0; k < 8; k++) balls[k] = { x: 5 + k, y: 1, z: 5, vx: 0, vy: 0, vz: 0, t: 0 }; showPulse({ x: 5, y: 1, z: 5, hit: 1, id: 'whisper', first: true }); draw(.016); calls = Math.max(calls, renderer.info.render.calls); tris = Math.max(tris, renderer.info.render.triangles); } o.push([id, calls, tris]); }
       fresh('toystore'); bots.forEach(b => { b.mood = 'chase'; }); let t = performance.now(); for (let i = 0; i < 1200; i++) { me.energy = 100; update(1 / 60); fx.length = 0; } o.push(+((performance.now() - t) / 1200).toFixed(3)); t = performance.now(); buildLevel(); o.push(Math.round(performance.now() - t)); return o; }""")
     kb = (ROOT / "dist" / "operation-bot-nap.html").stat().st_size / 1024
-    check("under 120 draw calls and 80,000 triangles in every level", all(x[1] < 120 and x[2] < 80000 for x in r[:3]), r[:3])
-    check("game rules take under 1 ms a frame with every bot chasing", r[3] < 1, f"{r[3]} ms")
-    check("the store is built in under half a second", r[4] < 500, f"{r[4]} ms")
+    check("under 120 draw calls and 80,000 triangles in every level", all(x[1] < 120 and x[2] < 80000 for x in r[:4]), r[:4])
+    check("game rules take under 1 ms a frame with every bot chasing", r[4] < 1, f"{r[4]} ms")
+    check("the store is built in under half a second", r[5] < 500, f"{r[5]} ms")
     check("offline file under 1.2 MB", kb < 1200, f"{kb:.0f} KB")
 
 

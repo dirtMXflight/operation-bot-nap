@@ -21,6 +21,7 @@ const SOUND = {
     if (!e.first) return;
     if (e.id === 'popcorn') tone('triangle', 1100, 500, 0.07, 0.34);
     else if (e.id === 'prism') [900, 1130, 1350].forEach((f, i) => tone('sine', f * 1.4, f * 0.5, 0.26, 0.17, i * 0.015));
+    else if (e.id === 'stargazer') { tone('sine', 2600, 300, 0.4, 0.3); tone('triangle', 1300, 1900, 0.22, 0.1, 0.05); }
     else { tone('sine', 1500, 420, 0.13, 0.32); tone('triangle', 2300, 900, 0.07, 0.12); }
   },
   bonk: () => tone('triangle', 520, 300, 0.12, 0.4),
@@ -50,6 +51,9 @@ Object.assign(SOUND, {
   robot: () => [523, 784, 659, 1047].forEach((f, i) => tone('square', f, f, 0.11, 0.08, i * 0.09)),
   photo: () => { tone('square', 2400, 900, 0.04, 0.12); tone('triangle', 1200, 500, 0.08, 0.2, 0.09); },
   helper: () => [300, 400, 520].forEach((f, i) => tone('square', f, f * 1.05, 0.08, 0.08, i * 0.07)),
+  hopOn: () => { tone('sawtooth', 60, 170, 0.45, 0.14); tone('square', 45, 120, 0.4, 0.07, 0.1); },
+  hopOff: () => tone('sawtooth', 140, 45, 0.3, 0.1),
+  purr: () => tone('sawtooth', 88, 104, 0.24, 0.07),
   hint: () => tone('sine', 740, 740, 0.12, 0.1)
 });
 /* tiptoe music: plucked strings while you sneak, and a music box that hurries when a bot is after you */
@@ -118,7 +122,8 @@ function pointer(dt, job) {
 function jobList(box) {
   box.replaceChildren(...jobs().map(j => { const li = document.createElement('li'); li.textContent = j.text; if (jobDone(j.id)) li.className = 'done'; return li; }));
 }
-const GOT = { vest: 'Shield vest! It soaks up static for you.', popcorn: 'Popcorn laser! Fast and loud.', prism: 'Prism laser! A wide fan for bots up close.' };
+const bellAt = () => level.words.bellAt || 'in the hall';
+const GOT = { vest: 'Shield vest! It soaks up static for you.', popcorn: 'Popcorn laser! Fast and loud.', prism: 'Prism laser! A wide fan for bots up close.', stargazer: 'Stargazer laser! Hold Aim to use its scope.' };
 function playEvents() {
   for (const e of fx) {
     if (SOUND[e.kind]) SOUND[e.kind](e);
@@ -129,11 +134,12 @@ function playEvents() {
     if (e.kind === 'got') toast((e.what === 'key' ? level.words.key : GOT[e.what]) + (LASERS[e.what] && gear.got.toString(2).replace(/0/g, '').length === 1 ? (touchOn ? ' Tap its name to switch.' : ' Q switches.') : ''));
     if (e.kind === 'swap') toast(LASERS[e.id].name);
     if (e.kind === 'robot') toast('Your new friend will follow you. Walk it out!');
+    if (e.kind === 'hopOn') toast(touchOn ? 'Hang on! Tap Sneak to hop off.' : 'Hang on! C hops off.');
     if (e.kind === 'locked') toast(e.why);
-    if (e.kind === 'door') toast(e.letter === 'K' ? level.words.door : 'Alley door open');
+    if (e.kind === 'door') toast(e.letter === 'K' ? level.words.door : level.words.door2 || 'Alley door open');
     if (e.kind === 'power') { toast(level.words.power); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
     if (e.kind === 'photo') { toast(level.words.acted); spark(level.plan[0], 1.4, level.plan[2], 1.6, 0xdfe8ff); }
-    if (e.kind === 'bell') toast(jobs().some(j => j.id === 'quiet') ? 'The bell! Reach the red box in the hall before it finishes.' : mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box in the hall.' : 'The bell is ringing!');
+    if (e.kind === 'bell') toast(jobs().some(j => j.id === 'quiet') ? 'The bell! Reach the red box ' + bellAt() + ' before it finishes.' : mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box ' + bellAt() + '.' : 'The bell is ringing!');
     if (e.kind === 'bellOff') toast(e.how === 'time' ? 'The bell stopped' : 'Bell off. Nice and quiet.');
     if (e.kind === 'helper') toast('A helper bot is coming');
     if (e.kind === 'hint') toast(touchOn ? e.touch : e.keys);
@@ -152,7 +158,7 @@ function card(kind) {
   $('card').hidden = false; document.body.dataset.card = kind;
   $('kicker').textContent = { menu: 'S.N.O.O.Z.E. needs you', brief: 'Mission ' + level.number + ', ' + diff().name, pause: 'Paused', won: (m ? 'Mission complete, ' : 'Room clear, ') + diff().name, out: 'Tagged out' }[kind];
   $('title').textContent = { menu: 'Operation Bot Nap', brief: level.name, pause: 'Take a breath', won: m ? level.words.saved : 'All bots asleep!', out: lostTo === 'bell' ? 'The bell got through!' : 'Tagged out!' }[kind];
-  $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, one building at a time.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? level.words.savedLead + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest setting there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box in the hall, or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
+  $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, one building at a time.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? level.words.savedLead + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest setting there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box ' + bellAt() + ', or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
   $('start').textContent = { menu: m ? 'See the briefing' : 'Start training', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
   $('second').hidden = kind !== 'pause';
   $('home').hidden = kind === 'menu';
@@ -204,7 +210,7 @@ for (const id in DIFFS) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.diff = id; b.textContent = DIFFS[id].name; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => setDiff(id)); $('diffRow').append(b);
 }
-for (const id of ['toystore', 'icecream', 'training']) {
+for (const id of ['toystore', 'icecream', 'bikeshop', 'training']) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.level = id; b.textContent = LEVELS[id].short; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => chooseLevel(id)); $('levelRow').append(b);
 }

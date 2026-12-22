@@ -53,6 +53,14 @@ const shadeTex = picture(64, 64, g => { const r = g.createRadialGradient(32, 32,
 const glowMat = col => new THREE.SpriteMaterial({ map: glowTex, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 
 /* ---------- bots: wheels, a screen and an antenna, so never mistaken for people ---------- */
+/* a chunky dirt bike, nose toward +x: [shape, where, color] */
+function bikeParts(col) {
+  const H = Math.PI / 2, parts = [[box(0.95, 0.32, 0.2), at(0, 0.58, 0), 0x3a4170], [box(0.44, 0.22, 0.28), at(0.14, 0.82, 0), col], [box(0.7, 0.1, 0.22), at(-0.36, 0.86, 0), 0x23284e], [box(0.5, 0.06, 0.2), at(0.66, 0.82, 0, 0, 0, 0.12), col],
+    [box(0.34, 0.06, 0.2), at(-0.78, 0.9, 0, 0, 0, -0.25), col], [box(0.09, 0.72, 0.2), at(0.52, 0.7, 0, 0, 0, 0.32), 0xc9d3f2], [box(0.07, 0.07, 0.62), at(0.38, 1.04, 0), 0x23284e], [box(0.05, 0.24, 0.26), at(0.5, 0.98, 0, 0, 0, 0.3), 0xf4f6ff], [box(0.5, 0.09, 0.08), at(-0.4, 0.5, 0.15, 0, 0, 0.2), 0xc9d3f2]];
+  for (const x of [-0.6, 0.66]) parts.push([drum(0.36, 0.36, 0.15, 16), at(x, 0.36, 0, H), 0x2a2140], [drum(0.2, 0.2, 0.17, 12), at(x, 0.36, 0, H), 0xf2b63c]);
+  return parts;
+}
+const BIKE_COLORS = [0xe8574f, 0x5b8df0, 0x4fb38a, 0xf2b63c, 0x9a78e0];
 const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f] };
 const pictures = [];                                                     // signs with words: drawn again once the font has loaded
 function signPicture(text, col) {
@@ -89,6 +97,7 @@ function viewFor(i, type) {                                             // bots 
 /* ---------- levels: walls, floors and furniture, with lamp light baked in ---------- */
 const DEFAULT_COLORS = [0x8f9bc4, 0x7683b0, 0x3d4a86, 0x5a69ad, 0xf0a94e, 0x9aa8dc];
 const TOYS = [0xe8574f, 0xf2b63c, 0x4fb38a, 0x5b8df0, 0xd77bd0];
+const SCENERY = 'KXBNQJ';                                               // squares drawn as things, not as blocks
 const CHUNK = 8;                                                        // meters per mesh: only the ones in view get drawn
 const lightMemo = new Map();
 function lightAt(x, y, z, n) {
@@ -117,8 +126,9 @@ function buildLevel() {
 
   // floor in half-meter tiles, so lamp pools look round; ceiling in big ones
   for (let z = 1; z < MAP_H - 1; z += 0.5) for (let x = 1; x < MAP_W - 1; x += 0.5) {
-    const c = cellAt(Math.floor(x), Math.floor(z)); if (c in TALL && c !== 'T' && c !== 'K' && c !== 'X' && c !== 'B' && c !== 'N') continue;
-    const k = zoneColors(x + 0.25, z + 0.25);
+    const c = cellAt(Math.floor(x), Math.floor(z)); if (c in TALL && c !== 'T' && !SCENERY.includes(c)) continue;
+    const k = zoneColors(x + 0.25, z + 0.25), f = level.finish;
+    if (f && x >= f[0] && z >= f[1] && x < f[2] && z < f[3]) { face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], (x + z) * 2 % 2 ? 0xffffff : 0x23284e); continue; }   // checkered line
     face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], c === 'T' ? 0xf2b63c : (Math.floor(x) + Math.floor(z)) % 2 ? k[0] : k[1]);
   }
   for (let z = 1; z < MAP_H - 1; z++) for (let x = 1; x < MAP_W - 1; x++) {
@@ -127,11 +137,11 @@ function buildLevel() {
   }
   // sides of every block that touch open floor
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
-    const c = level.map[z][x], h = TALL[c]; if (!h || 'KXBN'.includes(c)) continue;
+    const c = level.map[z][x], h = TALL[c]; if (!h || SCENERY.includes(c)) continue;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (x + dx < 0 || z + dz < 0 || x + dx >= MAP_W || z + dz >= MAP_H) continue;
       const oc = level.map[z + dz][x + dx], n = [dx, 0, dz], fx = dx ? x + (dx > 0 ? 1 : 0) : 0, fz = dz ? z + (dz > 0 ? 1 : 0) : 0;
-      let o = 'KXBN'.includes(oc) ? 0 : TALL[oc] || 0, base = 0;
+      let o = SCENERY.includes(oc) ? 0 : TALL[oc] || 0, base = 0;
       if (c === '#' && oc === 'T') o = 0;                               // tunnel walls
       if (c === 'T') { if (oc === '#' || oc === 'T') continue; base = TUNNEL_H; }
       if (o >= h) continue;
@@ -148,7 +158,7 @@ function buildLevel() {
         strip(0, 0.4, k[2]); strip(0.4, 1.1, k[3]); strip(1.1, 1.2, k[4]); strip(1.2, 2.2, k[5]); strip(2.2, 3.2, k[5]);
         if (c === 'T') { strip(TUNNEL_H, TUNNEL_H + 0.16, 0xffd45e, 0, 1, 0.03); }
       } else if (c === 'C') { strip(0, 1, 0xa9713d); strip(0.06, 0.16, 0xe0a565, 0, 1, 0.012); strip(0.84, 0.94, 0xe0a565, 0, 1, 0.012); strip(0.16, 0.84, 0xe0a565, 0.04, 0.14, 0.012); strip(0.16, 0.84, 0xe0a565, 0.86, 0.96, 0.012); }
-      else if (c === 'D') { strip(0, 1, level.book ? (x % 2 ? 0xe58aa4 : 0xf4b6c6) : x % 2 ? 0x3fa79a : 0x47b5a7); strip(0.88, 1, 0xffd45e, 0, 1, 0.02); strip(0, 0.12, 0x2f3a72, 0, 1, 0.012); }
+      else if (c === 'D') { strip(0, 1, level.trophy ? (x % 2 ? 0x3e65c2 : 0x4f7be0) : level.book ? (x % 2 ? 0xe58aa4 : 0xf4b6c6) : x % 2 ? 0x3fa79a : 0x47b5a7); strip(0.88, 1, 0xffd45e, 0, 1, 0.02); strip(0, 0.12, 0x2f3a72, 0, 1, 0.012); }
       else if (c === 'W') { strip(0, 0.95, 0x2b3264); strip(0.8, 0.95, 0xc98d50, 0, 1, 0.03); strip(0, 0.8, 0x9a6636, 0.04, 0.14, 0.01); strip(0, 0.8, 0x9a6636, 0.86, 0.96, 0.01); }
       else if (c === 'O') { strip(0, 0.9, 0x43326b); strip(0.74, 0.9, 0xf4fbff, 0, 1, 0.03); strip(0, 0.66, 0xe58aa4, 0.1, 0.9, 0.01); }
       else if (c === 'H') { strip(0, 2, 0x2f7a55); for (let k = 0; k < 4; k++) strip(0.2 + k * 0.45, 0.42 + k * 0.45, k % 2 ? 0x3f9a68 : 0x358a5e, (k % 2) * 0.12, 0.88 + (k % 2) * 0.12, 0.02); }
@@ -156,6 +166,7 @@ function buildLevel() {
         strip(0, 2.1, 0x5f7fae);
         for (let k = 0; k < 3; k++) { const y = 0.1 + k * 0.68; strip(y - 0.07, y, 0xe9f4ff, 0, 1, 0.02); for (let j = 0; j < 3; j++) { const r = (x * 5 + z * 11 + k * 3 + j * 7) % 5; strip(y, y + 0.36, [0xffb3cc, 0xfff0c4, 0x9be3c4, 0xc08a5a, 0xc9b2ff][r], 0.05 + j * 0.32, 0.05 + j * 0.32 + 0.26, 0.015); strip(y + 0.36, y + 0.43, 0xffffff, 0.03 + j * 0.32, 0.33 + j * 0.32, 0.02); } }
       }
+      else if (c === 'Y') { strip(0, 0.9, 0xd9a94e); for (let k = 0; k < 4; k++) strip(0.1 + k * 0.2, 0.16 + k * 0.2, k % 2 ? 0xf0c874 : 0xc08f3a, 0, 1, 0.01); strip(0, 0.9, 0xb5613d, 0.24, 0.3, 0.018); strip(0, 0.9, 0xb5613d, 0.7, 0.76, 0.018); }
       else if (c === 'G') { strip(0, 1.9, 0x343d78); strip(0.15, 0.3, 0xffc15e, 0, 1, 0.015); strip(1.6, 1.75, 0xffc15e, 0, 1, 0.015); strip(0.45, 1.45, 0x232a5c, 0.12, 0.88, 0.015); }
       else {
         strip(0, h, 0x39427a);
@@ -165,7 +176,7 @@ function buildLevel() {
         }
       }
     }
-    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff }[c] || 0x59639c);
+    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff, Y: 0xf0c874 }[c] || 0x59639c);
     // a few loose things on tables, picked by position so they're always the same
     const r = (x * 5 + z * 3) % 7, cx = x + 0.5, cz = z + 0.5;
     if (c === 'W' && r < 5) { prop(cx - 0.2, cz, box(0.22, 0.16, 0.22), at(cx - 0.2, 1.03, cz, 0, r), TOYS[r]); if (r % 2) prop(cx + 0.22, cz, ball(0.1, 8), at(cx + 0.22, 1.05, cz + 0.1), TOYS[(r + 2) % 5]); }
@@ -180,6 +191,14 @@ function buildLevel() {
       prop(cx, cz, ball(0.52, 16), at(cx, 1.6, cz), 0xffb3cc); prop(cx, cz, ball(0.42, 16), at(cx, 2.1, cz), 0xfff0c4); prop(cx, cz, ball(0.32, 14), at(cx, 2.5, cz), 0x9be3c4); prop(cx, cz, ball(0.11, 10), at(cx, 2.84, cz), 0xe8574f);
     }
     if (c === 'O' && x % 2) { prop(cx, cz, drum(0.13, 0.07, 0.22, 10), at(cx, 1.01, cz), 0xcfeaff); prop(cx, cz, ball(0.13, 10), at(cx, 1.17, cz), [0xffb3cc, 0xfff0c4, 0x9be3c4][x % 3]); prop(cx, cz, ball(0.04, 6), at(cx, 1.31, cz), 0xe8574f); }
+  }
+  // bikes on low stands (two squares each) and stacks of tires
+  for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
+    const c = level.map[z][x], cz = z + 0.5;
+    if (c === 'J') for (let k = 0; k < 5; k++) prop(x + 0.5, cz, new THREE.TorusGeometry(0.3, 0.165, 8, 16), at(x + 0.5 + ((x + k * 2) % 3 - 1) * 0.03, 0.17 + k * 0.33, cz, Math.PI / 2), k === 3 ? 0xe8574f : k % 2 ? 0x4a4672 : 0x3a3560);
+    if (c !== 'Q' || level.map[z][x - 1] === 'Q') continue;
+    const cx = x + 1, turn = new THREE.Matrix4().makeRotationY(z % 2 ? 0 : Math.PI).setPosition(cx, 0.1, cz);
+    prop(cx, cz, box(1.9, 0.12, 0.5), at(cx, 0.06, cz), 0x59639c); for (const [g, m, col] of bikeParts(BIKE_COLORS[(x + z) % 5])) prop(cx, cz, g, turn.clone().multiply(m), col);
   }
   // giant stuffed bears
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) if (level.map[z][x] === 'B') {
@@ -218,7 +237,7 @@ function buildLevel() {
 }
 
 // what each laser setting looks like: lens and beam color, then beam width
-const LASER_LOOK = { whisper: [0x59ffd0, 1], popcorn: [0xffc94a, 0.7], prism: [0xff8ee0, 0.8] };
+const LASER_LOOK = { whisper: [0x59ffd0, 1], popcorn: [0xffc94a, 0.7], prism: [0xff8ee0, 0.8], stargazer: [0x8fc0ff, 1.7] };
 
 /* ---------- mission things that move or change: doors, key, vest, bell, charger, exit ---------- */
 const mix = (list, col) => { const s = new Shape(); for (const [g, m, c] of list) s.add(g, m, toy(c || col)); return s.mesh(); };
@@ -227,7 +246,7 @@ function buildProps() {
   const H = Math.PI / 2;
   for (let z = 0; z < MAP_H; z++) for (let x = 0; x < MAP_W; x++) {
     const c = L.map[z][x]; if (c !== 'K' && c !== 'X') continue;
-    const across = L.map[z][x - 1] === '#' && L.map[z][x + 1] === '#';    // does the wall run left to right here?
+    const across = /[#X]/.test(L.map[z][x - 1]) && /[#X]/.test(L.map[z][x + 1]);    // does the wall run left to right here?
     const col = c === 'K' ? 0xe07a4f : 0x4f7be0, m = mix([[box(1, 3.2, 0.24), at(0, 1.6, 0), col], [box(0.8, 1.1, 0.28), at(0, 2.1, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [box(0.8, 0.9, 0.28), at(0, 0.75, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [ball(0.1), at(0.33, 1.3, 0.15), 0xffd45e], [ball(0.1), at(0.33, 1.3, -0.15), 0xffd45e]]);
     m.position.set(x + 0.5, 0, z + 0.5); if (!across) m.rotation.y = H; g.add(m); p.doors.push({ m, letter: c, x: x + 0.5, z: z + 0.5, across, u: 0 });
   }
@@ -237,7 +256,9 @@ function buildProps() {
   p.vest = new THREE.Group(); p.vest.add(mix([[box(0.42, 0.44, 0.18), at(0, 0, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(-0.15, 0.3, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(0.15, 0.3, 0), 0x5b8df0], [box(0.44, 0.08, 0.2), at(0, -0.1, 0), 0xffd45e]]), glow(0x5b8df0, 1.1));
   p.vest.position.set(...L.vest);
   // Madame Wideawake's plan: a rolled-out sheet with a moon crossed out
-  p.plan = new THREE.Group(); if (L.book) p.plan.add(mix([[box(0.4, 0.1, 0.5), at(0, 0, 0), 0xfff0c4], [box(0.44, 0.03, 0.54), at(0, 0.06, 0), 0xe58aa4], [box(0.44, 0.03, 0.54), at(0, -0.06, 0), 0xe58aa4], [ball(0.08), at(0, 0.09, -0.04), 0xffffff], [box(0.05, 0.02, 0.2), at(0, 0.085, 0.12), 0xe0a565]]), glow(0xffb3cc, 1.3)); else { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: picture(256, 192, g => { g.fillStyle = '#2f55b8'; g.fillRect(0, 0, 256, 192); g.strokeStyle = 'rgba(255,255,255,.28)'; for (let i = 16; i < 256; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(24, 92, 56, 66); g.strokeRect(96, 66, 60, 92); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(198, 54, 27, 0, 7); g.fill(); g.strokeStyle = '#ff7a5c'; g.lineWidth = 9; g.beginPath(); g.moveTo(166, 86); g.lineTo(230, 22); g.stroke(); }) })); sheet.rotation.x = -0.9; p.plan.add(sheet, glow(0x7aa5ff, 1.3)); }
+  p.plan = new THREE.Group(); if (L.book) p.plan.add(mix([[box(0.4, 0.1, 0.5), at(0, 0, 0), 0xfff0c4], [box(0.44, 0.03, 0.54), at(0, 0.06, 0), 0xe58aa4], [box(0.44, 0.03, 0.54), at(0, -0.06, 0), 0xe58aa4], [ball(0.08), at(0, 0.09, -0.04), 0xffffff], [box(0.05, 0.02, 0.2), at(0, 0.085, 0.12), 0xe0a565]]), glow(0xffb3cc, 1.3));
+  else if (L.trophy) p.plan.add(mix([[drum(0.2, 0.09, 0.28, 16), at(0, 0.2, 0), 0xffd45e], [drum(0.04, 0.04, 0.16, 8), at(0, 0, 0), 0xffd45e], [box(0.26, 0.12, 0.26), at(0, -0.12, 0), 0x59407c], [new THREE.TorusGeometry(0.09, 0.025, 8, 14), at(0.2, 0.22, 0), 0xffd45e], [new THREE.TorusGeometry(0.09, 0.025, 8, 14), at(-0.2, 0.22, 0), 0xffd45e]]), glow(0xffb84a, 1.3));
+  else { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: picture(256, 192, g => { g.fillStyle = '#2f55b8'; g.fillRect(0, 0, 256, 192); g.strokeStyle = 'rgba(255,255,255,.28)'; for (let i = 16; i < 256; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(24, 92, 56, 66); g.strokeRect(96, 66, 60, 92); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(198, 54, 27, 0, 7); g.fill(); g.strokeStyle = '#ff7a5c'; g.lineWidth = 9; g.beginPath(); g.moveTo(166, 86); g.lineTo(230, 22); g.stroke(); }) })); sheet.rotation.x = -0.9; p.plan.add(sheet, glow(0x7aa5ff, 1.3)); }
   p.plan.position.set(...L.plan); p.plan.rotation.y = Math.PI; g.add(p.plan);   // faces the way you walk up to it
   // charging station: a glowing core on top and coils on the front
   p.mouse = mix([[ball(0.13, 12), at(0, 0.12, 0), 0xc9d3f2], [ball(0.09, 10), at(0, 0.1, -0.13), 0xc9d3f2], [ball(0.06, 8), at(-0.08, 0.24, -0.08), 0xffb3cc], [ball(0.06, 8), at(0.08, 0.24, -0.08), 0xffb3cc], [ball(0.03, 6), at(0, 0.11, -0.22), 0xe8574f], [box(0.03, 0.14, 0.03), at(0, 0.28, 0.06), 0xffd45e], [box(0.15, 0.07, 0.03), at(0, 0.36, 0.06), 0xffd45e]]);
@@ -247,6 +268,9 @@ function buildProps() {
   p.core = new THREE.Mesh(drum(0.34, 0.42, 0.7, 16), new THREE.MeshBasicMaterial({ color: 0x66ffe0 })); p.core.position.set(L.station[0], 2.25, L.station[1]);
   p.coreGlow = glow(0x59ffd0, 2.6); p.coreGlow.position.copy(p.core.position); p.lever = mix([[box(0.12, 0.44, 0.12), at(0, 0.2, 0), 0xf4f6ff], [ball(0.12), at(0, 0.45, 0), 0xe8574f]]);
   p.lever.position.set(L.station[0], 0.85, L.station[1] + 1.1); if (L.book) p.core.scale.set(1, 0.7, 1);
+  // the bike shop's power wheel spins on top of its station; the dirt bike waits outside
+  if (L.trophy) { p.wheel = mix([[new THREE.TorusGeometry(0.62, 0.08, 8, 26), at(0, 0, 0), 0xffc15e], ...[0, 1, 2, 3].map(i => [box(1.2, 0.05, 0.05), at(0, 0, 0, 0, 0, i * Math.PI / 4), 0xf4f6ff])]); p.wheel.position.set(L.station[0], 2.42, L.station[1]); p.core.scale.set(0.45, 0.5, 0.45); p.core.position.y = p.coreGlow.position.y = 2.42; g.add(p.wheel); }
+  if (L.bike) { p.bike = new THREE.Group(); p.bike.add(mix(bikeParts(0xff7a2a)), glow(0xffb84a, 2)); p.bike.children[1].position.y = 0.7; g.add(p.bike); }
   p.bell = new THREE.Group(); p.bell.add(mix([[box(0.5, 0.6, 0.1), at(0, 0, 0), 0x343d78], [ball(0.17, 14), at(0, 0.06, 0.1), 0xe8574f], [box(0.2, 0.09, 0.1), at(0, -0.2, 0.05), 0xffd45e]])); p.bellGlow = glow(0xff7a5c, 1.15); p.bell.add(p.bellGlow); p.bellGlow.position.set(0, 0.06, 0.25);
   p.bell.position.set(...L.bell);
   p.pad = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc15e })); p.pad.rotation.x = -H; p.pad.position.set(L.pad[0], 0.02, L.pad[1]);
@@ -260,16 +284,18 @@ function drawProps(dt) {
   const p = props; if (!level.jobs) return;
   const t = clock;
   p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05;
-  p.plan.visible = jobs().some(j => j.id === 'photo') && !(level.book && mission.photo); p.plan.children[1].visible = !mission.photo;
+  p.plan.visible = jobs().some(j => j.id === 'photo') && !((level.book || level.trophy) && mission.photo); p.plan.children[1].visible = !mission.photo;
   p.gear.forEach((m, i) => { m.visible = !(gear.got & 1 << i); m.rotation.y = t * 1.8; });
   const mo = gear.mouse; p.mouse.visible = !!mo; if (mo) { p.mouse.position.set(mo.x, Math.abs(Math.sin(t * 14)) * (mo.t > 1.6 ? 0.05 : 0.015), mo.z); p.mouse.rotation.y = mo.yaw + (mo.t > 1.6 ? Math.sin(t * 5) * 0.5 : 0); }
   if (p.pal) { const on = jobs().some(j => j.id === 'robot'); p.pal.g.visible = on; p.pal.g.position.set(pal.x, 0, pal.z); p.pal.body.rotation.y = pal.yaw; p.pal.body.position.y = mission.robot ? Math.abs(Math.sin(t * 6)) * 0.05 : 0; p.pal.screen.material.map = faceTex[mission.robot ? 'patrol' : 'curious']; p.pal.button.material.color.setHex(mission.robot ? 0x66ffe0 : 0xffd45e); }
   p.vest.visible = !mission.vest; p.vest.rotation.y = t * 1.4;
   p.coreGlow.visible = !mission.power; p.core.material.color.setHex(mission.power ? 0x2b3568 : 0x66ffe0); p.coreGlow.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.5); p.pad.material.color.setHex(mission.power ? 0x3a4a86 : 0xffc15e);
   p.lever.rotation.x += ((mission.power ? 2.2 : 0.3) - p.lever.rotation.x) * ease(8, dt);
+  if (p.wheel) { p.spin = lerp(p.spin === undefined ? 3 : p.spin, mission.power ? 0 : 3, ease(1.2, dt)); p.wheel.rotation.z -= p.spin * dt; }
+  if (p.bike) { p.bike.visible = !ride.on; p.bike.position.set(ride.x, 0, ride.z); p.bike.rotation.y = ride.yaw + Math.PI / 2; }
   p.bellGlow.visible = mission.bell > 0; p.bellGlow.material.opacity = 0.4 + 0.3 * Math.sin(t * 6);   // about one soft pulse a second
   p.exit.visible = mission.power; p.exit.scale.setScalar(1 + 0.04 * Math.sin(t * 3));
-  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }
+  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); if (level.bike && d.letter === 'X') { d.m.scale.y = 1 - d.u * 0.92; d.m.position.y = ROOM_H * d.u * 0.92; } else d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }   // a garage door rolls up, the others slide
 }
 
 /* ---------- show a level; each one is built once and kept ---------- */
@@ -302,6 +328,8 @@ const gadget = new THREE.Group();
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.1, 18), new THREE.MeshBasicMaterial({ color: 0x59ffd0 })); lens.position.z = -0.243; lens.rotation.y = Math.PI;
   gadget.add(s.mesh(), lens); gadget.userData.lens = lens; hands.add(gadget);
 }
+// handlebars, while you ride
+const bars = mix([[box(0.62, 0.035, 0.035), at(0, 0, 0), 0x23284e], [box(0.13, 0.055, 0.055), at(-0.3, 0, 0), 0xff7a2a], [box(0.13, 0.055, 0.055), at(0.3, 0, 0), 0xff7a2a], [box(0.2, 0.16, 0.03), at(0, 0.03, -0.05, -0.3), 0xf4f6ff], [box(0.12, 0.03, 0.035), at(0, 0.03, -0.03, -0.3), 0xe8574f]]); hands.add(bars);
 const flash = new THREE.Sprite(glowMat(0x7dffe0)); flash.scale.set(0.22, 0.22, 1); hands.add(flash);
 let kick = 0, sway = 0, bobX = 0, bobY = 0;
 
@@ -317,7 +345,7 @@ addEventListener('resize', resize);
 /* ---------- draw one frame ---------- */
 const tmp = new THREE.Vector3();
 function draw(dt) {
-  const zoom = inp.aim && state === 'play' ? 0.6 : 1, f = fov * zoom;
+  const zoom = inp.aim && state === 'play' ? gun().zoom || 0.6 : 1, f = fov * zoom;
   cam.fov += (f - cam.fov) * ease(16, dt); cam.updateProjectionMatrix();
   cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
 
@@ -349,6 +377,7 @@ function draw(dt) {
   gadget.rotation.set(0.07 + kick * 0.08, hand * 0.1 * in_, 0);
   flash.position.set(gadget.position.x - hand * 0.015, gadget.position.y + 0.012, gadget.position.z - 0.17); flash.material.opacity = kick * 0.75; flash.visible = kick > 0.02;
   gadget.userData.lens.material.color.setHex(me.hot ? 0xff7a5c : me.heat > 0.75 ? 0xff9a5c : LASER_LOOK[gear.now][0]);
+  bars.visible = ride.on; if (ride.on) { bars.position.set(0, -0.31 + Math.sin(clock * 38) * 0.0015, -0.72); bars.rotation.z = clamp(-inp.mx * 0.12, -0.12, 0.12); }
   handCam.updateProjectionMatrix();
 
   renderer.info.reset(); renderer.clear(); renderer.render(world, cam);

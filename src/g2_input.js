@@ -36,7 +36,7 @@ function setTouchUi(on) {
 function applyCtl() { setTouchUi(save.ctl === 'touch' || (save.ctl === 'auto' && prefersTouch())); document.body.classList.toggle('lefty', save.lefty); }
 
 /* ---------- keyboard ---------- */
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'KeyQ', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Tab']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'KeyQ', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Tab']);
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;                       // leave browser shortcuts alone
   if (state !== 'play') {
@@ -53,7 +53,7 @@ addEventListener('keydown', e => {
     if (!e.repeat && e.code === 'KeyE') inp.use = 1;
     if (!e.repeat && e.code === 'KeyQ') inp.swap = 1;
     if (!e.repeat && e.code === 'KeyG') inp.mouse = 1;
-    if (!e.repeat && /^Digit[123]$/.test(e.code)) pickLaser(+e.code[5] - 1);
+    if (!e.repeat && /^Digit[1-4]$/.test(e.code)) pickLaser(+e.code[5] - 1);
     if (!e.repeat && e.code === 'KeyC') inp.sneak = !inp.sneak;
     keys.add(e.code); if (e.code === 'Tab') return;
     if (touchOn && save.ctl === 'auto') setTouchUi(false);              // a keyboard was used, so clear the thumb buttons away

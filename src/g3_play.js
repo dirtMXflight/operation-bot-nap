@@ -20,7 +20,7 @@ function resetRound() {
   bots.length = balls.length = fx.length = 0; roundT = 0;
   Object.assign(stats, { pulses: 0, hits: 0, tagged: 0 });
   inp.sneak = false; inp.used = { touch: false, mouse: false, keys: false };
-  aim.target = null; aim.keep = 0; resetMission(); resetGear();
+  aim.target = null; aim.keep = 0; resetMission(); resetGear(); resetRide();
   level.bots.filter(b => (b.from || 0) <= diff().rank).forEach(addBot);
 }
 // each kind of bot: hits to fall asleep, walking speed, chasing speed, and how much slower it throws
@@ -98,27 +98,37 @@ function turnView(dt) {
 /* ---------- the agent ---------- */
 function moveAgent(dt) {
   me.low = inp.sneak || inTunnel(me.x, me.z, 0.55);                      // you always duck for a tunnel
-  const top = inp.aim ? 0 : me.low ? 1.9 : 4.2;
+  if (me.low && ride.on) hopOff();
+  const top = inp.aim ? 0 : ride.on ? RIDE_SPEED : me.low ? 1.9 : 4.2;
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), wx = (inp.mx * c - inp.mz * s) * top, wz = (-inp.mx * s - inp.mz * c) * top;
-  const k = ease(cellAt(Math.floor(me.x), Math.floor(me.z)) === 'I' ? 2.4 : 12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
+  const k = ease(cellAt(Math.floor(me.x), Math.floor(me.z)) === 'I' ? 2.4 : ride.on ? 3.5 : 12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
   me.x += me.vx * dt; me.z += me.vz * dt; slide(me, PLAYER_R, blocksAgent);
-  me.eye += ((me.low ? 0.92 : 1.6) - me.eye) * ease(12, dt);
+  me.eye += ((me.low ? 0.92 : ride.on ? 1.7 : 1.6) - me.eye) * ease(12, dt);
   // footsteps: running can be heard, sneaking can't
   const v = Math.hypot(me.vx, me.vz); me.step += v * dt;
-  if (me.step > 1.7) { me.step = 0; if (!me.low) { emit('step', {}); noise(me.x, me.z, 3.5); } }
+  if (me.step > 1.7) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : 3.5); } }
 }
+/* ---------- a dirt bike to ride, on levels that have one ----------
+   Hop on with Use, hop off by sneaking (or ducking into a tunnel). Fast, but loud, and slow to turn and stop. */
+const RIDE_SPEED = 7;
+const ride = { x: 0, z: 0, yaw: 0, on: false };
+function resetRide() { const b = level.bike; ride.on = false; if (b) [ride.x, ride.z, ride.yaw] = b; }
+function hopOff() { Object.assign(ride, { x: me.x, z: me.z, yaw: me.yaw, on: false }); emit('hopOff', {}); }
+
 function noise(x, z, r) {
   for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
 }
 
-/* ---------- one laser gadget, three settings ----------
+/* ---------- one laser gadget, four settings ----------
    gap   seconds between pulses        heat  how much each pulse warms it (1 is too hot)
    hit   strength of one ray           loud  how far it's heard, compared with Whisper
-   fan   side angles of its rays, in degrees      reach  meters */
+   fan   side angles of its rays, in degrees      reach  meters
+   zoom  how far Aim zooms in, when it has its own scope */
 const LASERS = {
   whisper: { name: 'Whisper', gap: 0.24, heat: 0.13, hit: 1, loud: 1, fan: [0], reach: 60 },
   popcorn: { name: 'Popcorn', gap: 0.11, heat: 0.075, hit: 0.65, loud: 2, fan: [0], reach: 60 },
-  prism: { name: 'Prism', gap: 0.62, heat: 0.27, hit: 1, loud: 1.4, fan: [-9, -4.5, 0, 4.5, 9], reach: 9 }
+  prism: { name: 'Prism', gap: 0.62, heat: 0.27, hit: 1, loud: 1.4, fan: [-9, -4.5, 0, 4.5, 9], reach: 9 },
+  stargazer: { name: 'Stargazer', gap: 0.95, heat: 0.4, hit: 3, loud: 1, fan: [0], reach: 60, zoom: 0.36 }
 };
 const COOL = 0.34, MICE = 2;
 const gear = { has: ['whisper'], now: 'whisper', mice: MICE, mouse: null, got: 0 };
@@ -291,7 +301,7 @@ function stopBell(how) { if (!mission.bell) return; mission.bell = 0; restBell()
 function sendHelper() {
   if (mission.power || mission.sent || mission.helpers >= diff().helpers || bots.filter(b => b.mood !== 'asleep').length >= MAX_AWAKE || near(level.pad, 4)) return;
   const [x, z] = level.pad; mission.helpers++; mission.sent = true;     // one helper each time the bell rings
-  const b = addBot({ type: 'sweeper', loop: [[x, z], [6.5, 14.5]], face: LEFT }); b.age = 0; b.mood = 'curious'; b.seen = 0.35; b.lx = me.x; b.lz = me.z; emit('helper', { b });
+  const b = addBot({ type: 'sweeper', loop: [[x, z], level.helpTo || [6.5, 14.5]], face: LEFT }); b.age = 0; b.mood = 'curious'; b.seen = 0.35; b.lx = me.x; b.lz = me.z; emit('helper', { b });
 }
 // doors slide open for good when the agent walks up with what they need
 function tryDoor(letter, ok, why) {
@@ -319,15 +329,16 @@ function updateMission(dt) {
   L.gear.forEach((g, i) => { if (!(gear.got & 1 << i) && near(g.at, 1)) { gear.got |= 1 << i; if (!gear.has.includes(g.laser)) gear.has.push(g.laser); gear.now = g.laser; emit('got', { what: g.laser }); } });
   if (!mission.key && near(L.key, 1.25)) { mission.key = true; emit('got', { what: 'key' }); }
   if (!mission.vest && near(L.vest, 0.9)) { mission.vest = true; me.shield = 50; emit('got', { what: 'vest' }); }
-  tryDoor('K', mission.key, L.words.locked); tryDoor('X', mission.power, 'This door runs on the charging station. Shut it down first.');
+  tryDoor('K', mission.key, L.words.locked); tryDoor('X', mission.power, L.words.locked2 || 'This door runs on the charging station. Shut it down first.');
   // things to use: one at a time, named on screen
   const [sx, sz] = L.station, dx = Math.max(sx - 1 - me.x, me.x - sx - 1, 0), dz = Math.max(sz - 1 - me.z, me.z - sz - 1, 0);
-  mission.ask = mission.bell && near(L.bell, 1.7) ? 'bell' : !mission.power && Math.hypot(dx, dz) < 1.6 && openDoors.has('K') ? 'power' : !mission.photo && has('photo') && near(L.plan, 1.7) ? 'photo' : !mission.robot && has('robot') && near(L.robot, 1.7) && openDoors.has('K') ? 'robot' : '';
-  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', '': '' }[mission.ask];
+  mission.ask = mission.bell && near(L.bell, 1.7) ? 'bell' : !mission.power && Math.hypot(dx, dz) < 1.6 && openDoors.has('K') ? 'power' : !mission.photo && has('photo') && near(L.plan, 1.7) ? 'photo' : !mission.robot && has('robot') && near(L.robot, 1.7) && openDoors.has('K') ? 'robot' : L.bike && !ride.on && !me.low && near([ride.x, ride.z], 1.4) ? 'bike' : '';
+  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', bike: 'Ride the bike', '': '' }[mission.ask];
   if (inp.use) {
     if (mission.ask === 'bell') stopBell('hand');
     else if (mission.ask === 'photo') { mission.photo = true; emit('photo', {}); }
     else if (mission.ask === 'robot') { mission.robot = true; emit('robot', {}); }
+    else if (mission.ask === 'bike') { ride.on = true; emit('hopOn', {}); }
     else if (mission.ask === 'power') {
       mission.power = true; emit('power', {}); stopBell('power');
       for (const w of L.wave || []) if ((w.from || 0) <= diff().rank) { const b = addBot(w); b.age = 0; }

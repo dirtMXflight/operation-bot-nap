@@ -3,8 +3,9 @@
    Units are meters and radians. +x is right on the map, +z is down.
    A heading (yaw) of 0 looks up the map, toward -z; turning left is +.
    ====================================================================== */
-const GAME_VERSION = 'v1';
+const GAME_VERSION = 'v2';
 const CHANGELOG = [
+  ['v2', 'Save the Bike Shop! Stop the giant power wheel, hop on a dirt bike and beat the Rollers to the finish line. Plus the new Stargazer laser with a scope.'],
   ['v1', 'Online leaderboards! On the web version, pick an agent name made from fun words (your name from Sky Spangled or Dust Devil MX works too) and see who saves each shop fastest.'],
   ['v0.5', 'Save the Ice Cream Shop! Plus two new laser settings, a wind-up mouse, and a toy robot to rescue.'],
   ['v0.4', 'A wider view, and three difficulty levels: Spy, Soldier and Special Forces.'],
@@ -34,7 +35,7 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 // A plain level name means Spy, so times from before there were difficulties still count.
 function cleanBest(b) {
   const old = b && typeof b === 'object' ? b : {}, out = {};
-  for (const l of ['training', 'toystore', 'icecream']) for (const d of ['', '.soldier', '.special']) {
+  for (const l of ['training', 'toystore', 'icecream', 'bikeshop']) for (const d of ['', '.soldier', '.special']) {
     const s = old[l + d]; if (!s || typeof s !== 'object') continue;
     out[l + d] = {}; for (const k of ['touch', 'mouse', 'keys']) if (s[k] > 0 && isFinite(s[k])) out[l + d][k] = +s[k];
   }
@@ -45,7 +46,7 @@ try {
   if (s && typeof s === 'object') {
     if (['auto', 'touch', 'laptop'].includes(s.ctl)) save.ctl = s.ctl;
     if (s.view >= -10 && s.view <= 16) save.view = +s.view;
-    if (['toystore', 'icecream', 'training'].includes(s.level)) save.level = s.level;
+    if (['toystore', 'icecream', 'bikeshop', 'training'].includes(s.level)) save.level = s.level;
     if (['spy', 'soldier', 'special'].includes(s.diff)) save.diff = s.diff;
     if (['turn', 'slide'].includes(s.stick)) save.stick = s.stick;
     if (s.assist >= 0 && s.assist <= 150) save.assist = +s.assist;

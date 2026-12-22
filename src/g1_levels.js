@@ -9,10 +9,12 @@
      K  door that needs the key  X  door that opens when the power is off
      O  diner table (low)        F  steel freezer rack       H  garden hedge
      N  giant ice cream cone     I  icy floor: slow to start and slow to stop
+     Q  bike on a stand, always two letters side by side (low)
+     J  stack of tires (tall)    Y  hay bale (low)
      P  the agent's starting spot                         .  floor
    ====================================================================== */
 const ROOM_H = 3.2, TUNNEL_H = 1.1;
-const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, O: 0.9, F: 2.1, H: 2.0, N: 2.6, T: ROOM_H, K: ROOM_H, X: ROOM_H };
+const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, O: 0.9, F: 2.1, H: 2.0, N: 2.6, Q: 0.95, J: 1.7, Y: 0.9, T: ROOM_H, K: ROOM_H, X: ROOM_H };
 const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // headings on the map
 
 /* ---------- how hard the bots are ----------
@@ -222,6 +224,97 @@ const LEVELS = {
     hints: [
       { at: [5, 20, 9, 22], keys: 'Two doors lead in. A mouse (G) lures bots away.', touch: 'Two doors lead in. The Mouse button lures bots away.' },
       { at: [25, 13, 31, 16], keys: 'The delivery hatch leads to the kitchen.', touch: 'The delivery hatch leads to the kitchen.' }
+    ]
+  },
+
+  bikeshop: {
+    name: 'Save the Bike Shop', short: 'Bike Shop', number: 3, face: LEFT, view: [15.5, 23.3, UP],
+    map: [
+      '################################',
+      '#..............................#',
+      '#..............................#',
+      '#.....YYYY..........YYYY.......#',
+      '#.....Y......YYYYY.....Y..J....#',
+      '#.....YYY.............YY.......#',
+      '#..............................#',
+      '#..............................#',
+      '####XX##########################',
+      '#............#.......#.........#',
+      '#............#.SS.SS.#..WWW....#',
+      '#...JJ.......#.......T.........#',
+      '#.......GG...#.SS.SS.#.......S.#',
+      '#.W..QQ.GG.QQ#.......#.......S.#',
+      '#.W..........#.SS.SS.#...QQ..S.#',
+      '#............#.......#.........#',
+      '#...CC.......#.......#.........#',
+      '#######K#######..########..#####',
+      '#..............................#',
+      '#..QQ..QQ...DDDDDDS..QQ..QQ....#',
+      '#.................S............#',
+      '#..QQ..QQ.........J...QQ..QQ.J.#',
+      '#.J..........QQ................#',
+      '#..............................#',
+      '#####..#############..##########',
+      '#..............................#',
+      '#......CC........C.....HH...P..#',
+      '################################'
+    ],
+    bots: [
+      { type: 'sweeper', loop: [[2.5, 20.5], [3.5, 23.3], [10.5, 23.3], [10.5, 20.5]] },
+      { type: 'sweeper', loop: [[28.5, 20.5], [20.5, 20.5], [20.5, 18.6], [28.5, 18.6]] },
+      { type: 'lookout', loop: [[12.5, 18.4]], face: DOWN },
+      { type: 'sweeper', loop: [[23.5, 15.5], [23.5, 11.8], [27.5, 11.8], [27.5, 15.5]] },
+      { type: 'sweeper', loop: [[14.5, 9.5], [14.5, 15.5], [20.4, 15.5], [20.4, 9.5]] },
+      { type: 'lookout', loop: [[6.5, 10.5]], face: DOWN },
+      { type: 'sweeper', loop: [[3.5, 15.3], [11.5, 15.3], [11.5, 11.4], [3.5, 12.4]] },
+      { type: 'lookout', loop: [[29.5, 18.6]], face: LEFT, from: 1 }
+    ],
+    lamps: [[7.6, 4.5], [15.5, 5.9], [22, 4.5], [29.6, 7.4], [1.5, 7.4],
+      [3, 10], [10.5, 10.4], [6, 14.8], [11, 15.6], [17.5, 9.5], [17.5, 13.4], [23.5, 10.4], [28, 11], [25.5, 15.6],
+      [4, 18.8], [10.5, 19.6], [20, 18.8], [28, 19], [6, 22.4], [16, 21.6], [25.5, 22.6],
+      [3, 25.4], [12.5, 26.6], [22.5, 25.4], [29.6, 26.6]],
+    zones: [
+      { name: 'track', at: [0, 0, 32, 8], outdoors: true, colors: [0xb07c50, 0xa87449, 0x5a4038, 0x7a5a4e, 0xf4f6ff, 0x8a5a5c] },
+      { name: 'workshop', at: [0, 8, 13.5, 17], colors: [0x8f98b4, 0x858eaa, 0x3a4678, 0x4f86c6, 0xffc15e, 0xb4c6e4] },
+      { name: 'parts', at: [13.5, 8, 21.95, 17], colors: [0xb7a58c, 0xab987f, 0x4b3f7c, 0x8a78c0, 0xffc15e, 0xd0c8ea] },
+      { name: 'office', at: [21.95, 8, 32, 17], colors: [0x5f9a86, 0x588f7d, 0x2f4a63, 0x4a8f86, 0xffd27a, 0xb9d6c6] },
+      { name: 'showroom', at: [0, 17, 32, 24.5], colors: [0xe6e3ee, 0xc9c6da, 0x3a4678, 0xe88a4a, 0xf4f6ff, 0xf6dcc0] },
+      { name: 'street', at: [0, 24.5, 32, 28], outdoors: true, colors: [0x66709a, 0x606a94, 0x33365a, 0x8a5a5c, 0xb98a5c, 0x7d5054] }
+    ],
+    windows: [[9, 23.98, 2], [12.5, 23.98, 2], [16.5, 23.98, 2], [25.5, 23.98, 2], [28.5, 23.98, 2], [9, 25.02, 0], [17, 25.02, 0], [25, 25.02, 0]],
+    signs: [
+      { t: 'Bike Shop', x: 21.2, y: 2.72, z: 18.02, face: DOWN, w: 4.2, col: '#ffb35e' },
+      { t: 'Workshop', x: 9.2, y: 2.2, z: 18.02, face: DOWN, w: 1.8, col: '#a8d0ff' },
+      { t: 'Parts', x: 18, y: 2.2, z: 18.02, face: DOWN, w: 1.2, col: '#d9c2ff' },
+      { t: 'Office', x: 28, y: 2.2, z: 18.02, face: DOWN, w: 1.4, col: '#9af0d0' },
+      { t: 'Test track', x: 7.2, y: 2.2, z: 9.02, face: DOWN, w: 1.8, col: '#ffd45e' },
+      { t: 'Parts hatch', x: 22.02, y: 1.62, z: 11.5, face: RIGHT, w: 1.3, col: '#d9c2ff' },
+      { t: 'Finish line', x: 28.5, y: 2.5, z: 1.02, face: DOWN, w: 3, col: '#ffffff' },
+      { t: 'Bike Shop', x: 13, y: 2.85, z: 25.03, face: DOWN, w: 2.6, col: '#ffb35e' }
+    ],
+    jobs: [
+      { id: 'key', text: 'Find the workshop key in the office', short: 'Find the workshop key', spot: [25.5, 11.5] },
+      { id: 'power', text: 'Stop the power wheel in the workshop', short: 'Stop the power wheel', spot: [9, 14.6] },
+      { id: 'photo', from: 1, text: 'Rescue the race trophy', short: 'Rescue the trophy', spot: [3.5, 13.8] },
+      { id: 'robot', from: 2, text: 'Free the robot mechanic and take it with you', short: 'Free the robot mechanic', spot: [11.4, 10.6] },
+      { id: 'exit', text: 'Cross the finish line on the test track', short: 'Get to the finish line', spot: [28.5, 2.4] },
+      { id: 'quiet', from: 2, rule: true, text: 'Never let the alarm bell finish ringing' }
+    ],
+    brief: 'Madame Wideawake hooked the shop’s bikes to a giant power wheel to keep her computers up all night. Stop the wheel and the garage door opens. The Rollers race laps out back, so borrow a dirt bike and beat them to the finish line.',
+    key: [25.5, 1.25, 10.5], vest: [28, 1.0, 15.8], plan: [2.6, 1.2, 13.8], trophy: true, station: [9, 13], robot: [11.6, 9.8], bell: [11.4, 1.45, 18.04], pad: [30.3, 22.5], helpTo: [10.5, 20.5], exit: [28.5, 2.4, 1.3],
+    bike: [7, 7, RIGHT], finish: [25, 1, 26, 3],
+    gear: [{ laser: 'popcorn', at: [1.8, 1.0, 18.8] }, { laser: 'stargazer', at: [17.5, 1.0, 11.5] }],
+    // the lap racers on the test track roll out when the garage opens
+    wave: [{ type: 'roller', loop: [[28.5, 6.8], [28.5, 1.8], [3, 1.8], [3, 6.8]], face: UP }, { type: 'roller', loop: [[12, 1.8], [3, 1.8], [3, 6.8], [28.5, 6.8], [28.5, 1.8]], face: LEFT, from: 1 }],
+    words: {
+      saved: 'The Bike Shop is saved!', savedLead: 'What a finish! The Rollers will pump up everyone’s tires in the morning.',
+      key: 'Got the workshop key!', door: 'Workshop open', locked: 'Locked. The key is in the office.', use: 'Stop the wheel', power: 'Wheel stopped, garage open! Race to the finish line!',
+      door2: 'Garage door open', locked2: 'The garage door runs on the power wheel. Stop it first.', bellAt: 'by the front counter',
+      act: 'Take the trophy', acted: 'Got the race trophy!'
+    },
+    hints: [
+      { at: [18, 21.5, 23, 24], keys: 'Press C to sneak. The bikes hide you then.', touch: 'Tap Sneak. The bikes hide you then.' },
+      { at: [22, 9, 24, 13], keys: 'The parts hatch hides a new laser.', touch: 'The parts hatch hides a new laser.' }
     ]
   }
 };

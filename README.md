@@ -2,9 +2,9 @@
 
 A first-person spy laser-tag adventure for the dirtMXflight Arcade. Runaway bots are up past bedtime, and a junior agent with a laser gadget zaps them back to sleep. Plays with thumbs on a phone or tablet, and with a mouse, a trackpad or just the keyboard on a laptop.
 
-**Play:** https://dirtmxflight.github.io/operation-bot-nap/ (once v1 is live)
+**Play:** https://dirtmxflight.github.io/operation-bot-nap/
 
-**Two missions so far.** Save the Toy Store and Save the Ice Cream Shop, each on Spy, Soldier and Special Forces, plus a small training room. Harder settings add jobs as well as sharper bots. Gear: three laser settings (Whisper, Popcorn, Prism), a wind-up mouse that lures bots, and a shield vest. The web version has agent names and leaderboards, shared with Sky Spangled and Dust Devil MX.
+**Three missions so far.** Save the Toy Store, Save the Ice Cream Shop and Save the Bike Shop, each on Spy, Soldier and Special Forces, plus a small training room. Harder settings add jobs as well as sharper bots. Gear: four laser settings (Whisper, Popcorn, Prism, Stargazer), a wind-up mouse that lures bots, a shield vest, and a dirt bike to ride in the Bike Shop. The web version has agent names and leaderboards, shared with Sky Spangled and Dust Devil MX.
 
 ## Build and test
 
@@ -19,7 +19,7 @@ Clone [arcade-online](https://github.com/dirtMXflight/arcade-online) and [sky-sp
 
 1. Add the level to `LEVELS` in `src/g1_levels.js` with the next `number` (1 to 12) and list it in the menu loop in `g5_game.js` and the two level lists in `g1_core.js`.
 2. Its leaderboards need nothing else. The database rules already allow missions 1 to 12 (`bn_m1_...` to `bn_m12_...`). Never reuse or change a mission's number, because its times are stored under it.
-3. Add it to the `shop` style tests in `tests/run.py` and to `launchlink.ids` in `release.json`.
+3. Add it to the `shop` and `bikes` style tests in `tests/run.py` and to `launchlink.ids` in `release.json`.
 
 ## Where things are
 
