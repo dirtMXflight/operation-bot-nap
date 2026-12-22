@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = (ROOT / "dist" / "operation-bot-nap.html").as_uri()
-CHROME = os.environ.get("CHROME", "/opt/pw-browsers/chromium")
+CHROME = os.environ.get("CHROME") or next((c for c in ("/usr/bin/google-chrome", "/opt/pw-browsers/chromium") if os.path.exists(c)), None)
 ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 results = []
 
@@ -141,7 +141,7 @@ def t_keys(b):
 
 def t_touch(b):
     p = open_page(b, 844, 390, True)
-    p.evaluate("chooseLevel('training')"); p.tap("#go"); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    p.evaluate("chooseLevel('training')"); p.tap("#start"); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
     cdp = p.context.new_cdp_session(p)
     pts = {}
     def send(kind): cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in pts.items()]})
@@ -197,7 +197,7 @@ def t_touch(b):
 
 def t_mouse(b):
     p = open_page(b)
-    p.evaluate("chooseLevel('training')"); p.click("#go"); p.wait_for_timeout(400); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    p.evaluate("chooseLevel('training')"); p.click("#start"); p.wait_for_timeout(400); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
     check("Start captures the mouse", p.evaluate("locked()"))
     y = p.evaluate("me.yaw"); p.mouse.move(700, 400); p.mouse.move(760, 400); p.evaluate("() => run(.03)")
     check("moving the mouse looks around", p.evaluate("me.yaw") != y and p.evaluate("inp.src") == "mouse")
@@ -209,7 +209,7 @@ def t_mouse(b):
     check("Esc (mouse let go) pauses", p.evaluate("state") == "pause")
     check("no errors", not p.errors, p.errors or "")
     q = open_page(b, init="Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('no', 'SecurityError'))")
-    q.evaluate("chooseLevel('training')"); q.click("#go"); q.wait_for_timeout(200); q.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    q.evaluate("chooseLevel('training')"); q.click("#start"); q.wait_for_timeout(200); q.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
     y = q.evaluate("me.yaw"); q.mouse.move(700, 400); q.mouse.down(); q.mouse.move(800, 400); q.evaluate("() => run(.03)"); turned = abs(q.evaluate("me.yaw") - y); q.mouse.up()
     n = q.evaluate("stats.pulses"); q.mouse.click(700, 400); q.evaluate("() => run(.05)")
     check("if capture is refused, dragging looks and a click zaps", turned > 0.2 and n == 0 and q.evaluate("stats.pulses") == 1, [round(turned, 2), n])
@@ -223,8 +223,8 @@ OVERLAP = """() => { const ids = ['tl', 'tc', 'foot', ...(touchOn ? ['bFire', 'b
 def t_layout(b):
     for name, w, h, touch in [("small phone", 667, 375, 1), ("phone", 844, 390, 1), ("phone upright", 390, 844, 1), ("small phone upright", 375, 667, 1), ("tablet", 1180, 820, 1), ("tablet upright", 820, 1180, 1), ("Chromebook", 1366, 768, 0), ("small window", 1024, 600, 0)]:
         p = open_page(b, w, h, bool(touch))
-        wide = p.evaluate("() => { $('settings').open = true; return $('card').scrollWidth <= innerWidth && $('go').getBoundingClientRect().bottom < innerHeight; }")
-        note = p.evaluate("() => { mainButton(false); const r = [$('card').scrollWidth <= innerWidth, $('go').getBoundingClientRect().bottom < innerHeight]; return r[0] && r[1]; }")
+        wide = p.evaluate("() => { $('settings').open = true; return $('card').scrollWidth <= innerWidth && $('start').getBoundingClientRect().bottom < innerHeight; }")
+        note = p.evaluate("() => { mainButton(false); const r = [$('card').scrollWidth <= innerWidth, $('start').getBoundingClientRect().bottom < innerHeight]; return r[0] && r[1]; }")
         bad = []
         for lefty, lev in ((False, "training"), (True, "training"), (False, "toystore"), (True, "toystore")):
             p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev === 'toystore' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) { mission.key = true; gear.has = ['whisper', 'popcorn']; } me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
@@ -322,7 +322,7 @@ def t_levels(b):
     p.keyboard.press("ArrowRight"); p.keyboard.press("ArrowRight"); p.keyboard.press("ArrowRight")
     check("arrow keys pick the difficulty and stop at the end", p.evaluate("save.diff") == "special")
     p.click("#diffRow button:nth-child(2)"); check("a click picks it too", p.evaluate("save.diff") == "soldier" and p.get_attribute("#diffRow button:nth-child(2)", "aria-checked") == "true")
-    p.click("#go"); check("the briefing lists the extra job", "Photograph" in p.inner_text("#jobsBox") and "Soldier" in p.inner_text("#kicker"))
+    p.click("#start"); check("the briefing lists the extra job", "Photograph" in p.inner_text("#jobsBox") and "Soldier" in p.inner_text("#kicker"))
     n = p.evaluate("""() => ['spy', 'soldier', 'special'].map(d => { save.diff = d; fresh('toystore'); return [jobs().length, bots.length, bots[0].hp]; })""")
     check("harder levels add jobs, bots and hits", n == [[3, 7, 3], [4, 8, 4], [6, 8, 4]], n)
     q = p.evaluate("""() => ['spy', 'soldier', 'special'].map(d => { save.diff = d; fresh(); park([[10.5, 9.5]]); run(60, 60, () => { if (bots[0].mood === 'patrol') bots[0].home = Math.PI; }); return [state, +roundT.toFixed(1)]; })""")

@@ -146,28 +146,30 @@ function playEvents() {
 const NAMES = { touch: 'touch', mouse: 'mouse or trackpad', keys: 'keyboard only' };
 const secs = t => t < 60 ? t.toFixed(1) + ' s' : Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
 let cardKind = 'menu', lostTo = '';
+const hooks = { won: null, menu: null };                                // the online part (bn_online.js) fills these in
 function card(kind) {
   const m = !!level.jobs; cardKind = kind;
   $('card').hidden = false; document.body.dataset.card = kind;
   $('kicker').textContent = { menu: 'S.N.O.O.Z.E. needs you', brief: 'Mission ' + level.number + ', ' + diff().name, pause: 'Paused', won: (m ? 'Mission complete, ' : 'Room clear, ') + diff().name, out: 'Tagged out' }[kind];
   $('title').textContent = { menu: 'Operation Bot Nap', brief: level.name, pause: 'Take a breath', won: m ? level.words.saved : 'All bots asleep!', out: lostTo === 'bell' ? 'The bell got through!' : 'Tagged out!' }[kind];
   $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, one building at a time.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? level.words.savedLead + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest setting there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box in the hall, or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
-  $('go').textContent = { menu: m ? 'See the briefing' : 'Start training', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
+  $('start').textContent = { menu: m ? 'See the briefing' : 'Start training', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
   $('second').hidden = kind !== 'pause';
   $('home').hidden = kind === 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
   $('diffs').hidden = kind !== 'menu'; showDiffs();
   $('jobsBox').hidden = !m || (kind !== 'brief' && kind !== 'pause'); if (m) jobList($('jobsList'));
   $('help').hidden = kind === 'won' || kind === 'out' || kind === 'brief'; $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
-  $('settings').hidden = kind === 'brief'; $('news').hidden = $('verMenu').hidden = kind !== 'menu';
-  $('card').scrollTop = 0; $('go').focus({ preventScroll: true });
+  $('settings').hidden = kind === 'brief'; $('news').hidden = $('foot2').hidden = $('onlineRow').hidden = kind !== 'menu';
+  if (kind !== 'won') $('rOnline').hidden = $('lbWon').hidden = true;
+  $('card').scrollTop = 0; $('start').focus({ preventScroll: true });
 }
 function startRound(fromMouse) { resetRound(); releaseAll(); perf.reset(); toastT = 0; $('toast').classList.remove('on'); listT = guideT = 0; for (const k in shown) delete shown[k]; room.userData.mat.color.setHex(0xffffff); begin(fromMouse); }
 function resume(fromMouse) { releaseAll(); begin(fromMouse); }
 function begin(fromMouse) { wakeAudio(); state = 'play'; $('card').hidden = true; document.body.dataset.card = ''; if (document.activeElement) document.activeElement.blur(); if (fromMouse && !touchOn) grabMouse(); }
 function pause() { if (state !== 'play') return; state = 'pause'; releaseAll(); if (locked()) document.exitPointerLock(); card('pause'); }
 function openLevel(id) { if (levelId !== id) showLevel(id); resetRound(); [me.x, me.z, me.yaw] = level.view; }
-function menu() { state = 'menu'; openLevel(save.level); card('menu'); }
+function menu() { state = 'menu'; openLevel(save.level); card('menu'); if (hooks.menu) hooks.menu(); }
 function mainButton(fromMouse) {
   if (state === 'pause') resume(fromMouse);
   else if (state === 'menu' && cardKind === 'menu') { wakeAudio(); if (level.jobs) card('brief'); else startRound(fromMouse); }
@@ -180,6 +182,7 @@ function finishRound(won, why = '') {
   state = won ? 'won' : 'out'; if (locked()) document.exitPointerLock(); emit(state, {});
   const how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', slot = levelId + (save.diff === 'spy' ? '' : '.' + save.diff), bests = save.best[slot] || (save.best[slot] = {}), old = bests[how], best = won && !(old <= roundT);
   if (best) { bests[how] = Math.round(roundT * 10) / 10; writeSave(); }
+  if (won && hooks.won) hooks.won({ level: levelId, diff: save.diff, t: Math.round(roundT * 1000), ctl: inp.used.touch ? 'touch' : 'keys' });
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
@@ -191,7 +194,7 @@ function finishRound(won, why = '') {
   // a beat to enjoy it before the card covers the room
   const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? (level.jobs ? 1800 : 900) : 500);
 }
-$('go').addEventListener('click', e => mainButton(e.detail > 0));
+$('start').addEventListener('click', e => mainButton(e.detail > 0));
 $('second').addEventListener('click', e => startRound(e.detail > 0));
 $('home').addEventListener('click', menu);
 $('tc').addEventListener('pointerdown', e => { if (state === 'play' && level.jobs) { e.preventDefault(); listT = listT > 0 ? 0 : 4; } });
@@ -265,6 +268,11 @@ addEventListener('blur', () => { releaseAll(); pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 $('ver').textContent = GAME_VERSION; $('verMenu').textContent = GAME_VERSION;
+$('newsV').textContent = 'New in ' + GAME_VERSION + ':'; $('newsT').textContent = CHANGELOG[0][1];
+// Launch Pad opens a mission with ?map=toystore. Unknown values are ignored, and it isn't saved as the favorite until it's played.
+try { const want = new URLSearchParams(location.search).get('map'); if (want && Object.prototype.hasOwnProperty.call(LEVELS, want)) save.level = want; } catch (_) {}
+// More games goes to Launch Pad; anywhere but the live site it opens a new tab, so nobody loses the game
+if (!(location.hostname === 'dirtmxflight.github.io' && window.top === window)) { $('moreGames').target = '_blank'; $('moreGames').rel = 'noopener'; }
 menu(); applyCtl(); showSettings(); resize(); card('menu');
 const makeSigns = () => { signTex = { huh: sign('?', '#ffd45e'), alert: sign('!', '#ff7a5c'), zzz: sign('Zz', '#9fc0ff') }; botView.forEach(v => { v.mood = ''; }); pictures.forEach(p => p()); };
 if (document.fonts && document.fonts.load) document.fonts.load('110px Anton').then(makeSigns, makeSigns); else makeSigns();

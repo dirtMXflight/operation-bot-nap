@@ -3,7 +3,15 @@
    Units are meters and radians. +x is right on the map, +z is down.
    A heading (yaw) of 0 looks up the map, toward -z; turning left is +.
    ====================================================================== */
-const GAME_VERSION = 'v0.5';
+const GAME_VERSION = 'v1';
+const CHANGELOG = [
+  ['v1', 'Online leaderboards! On the web version, pick an agent name made from fun words (your name from Sky Spangled or Dust Devil MX works too) and see who saves each shop fastest.'],
+  ['v0.5', 'Save the Ice Cream Shop! Plus two new laser settings, a wind-up mouse, and a toy robot to rescue.'],
+  ['v0.4', 'A wider view, and three difficulty levels: Spy, Soldier and Special Forces.'],
+  ['v0.3', 'The first real mission: save the Toy Store.'],
+  ['v0.2', 'Smoother arrow keys and easier turning with your thumb.'],
+  ['v0.1', 'The first test: one room and three sleepy bots.']
+];
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -14,8 +22,24 @@ const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
 /* ---------- settings kept on this device ---------- */
 const SAVE_KEY = 'operationbotnap.v0';
-const DEFAULTS = { ctl: 'auto', assist: 100, look: 100, view: 0, diff: 'spy', level: 'toystore', stick: 'turn', autoFire: false, lefty: false, mute: false, music: true, best: {} };
-let save = Object.assign({}, DEFAULTS, { best: {} });
+const DEFAULTS = { ctl: 'auto', assist: 100, look: 100, view: 0, diff: 'spy', level: 'toystore', stick: 'turn', autoFire: false, lefty: false, mute: false, music: true };
+const STARTER = 'Agent 1';          // holds the records until someone picks an online name
+/* agents: each player's own records, by agent name. cur: who is playing on this device now.
+   save.best is a shortcut to the current agent's best times and is never stored by itself. */
+let save = Object.assign({}, DEFAULTS, { agents: { [STARTER]: { best: {} } }, cur: STARTER });
+Object.defineProperty(save, 'best', { get: () => save.agents[save.cur].best, set: b => { save.agents[save.cur].best = b; } });
+const fmt = t => { const m = Math.floor(t / 60), s = Math.floor((t - m * 60) * 10 + 1e-6) / 10; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// best times: one set per level and difficulty, one time per way of playing. Anything odd is dropped.
+// A plain level name means Spy, so times from before there were difficulties still count.
+function cleanBest(b) {
+  const old = b && typeof b === 'object' ? b : {}, out = {};
+  for (const l of ['training', 'toystore', 'icecream']) for (const d of ['', '.soldier', '.special']) {
+    const s = old[l + d]; if (!s || typeof s !== 'object') continue;
+    out[l + d] = {}; for (const k of ['touch', 'mouse', 'keys']) if (s[k] > 0 && isFinite(s[k])) out[l + d][k] = +s[k];
+  }
+  return out;
+}
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
   if (s && typeof s === 'object') {
@@ -28,12 +52,14 @@ try {
     if (s.look >= 40 && s.look <= 250) save.look = +s.look;
     for (const k of ['autoFire', 'lefty', 'mute']) save[k] = s[k] === true;
     save.music = s.music !== false;
-    // best times: one set per level and difficulty, one time per way of playing.
-    // A plain level name means Spy, so times from before there were difficulties still count.
-    const old = s.best && typeof s.best === 'object' ? s.best : {}, sets = { training: old.training || old };
-    for (const l of ['training', 'toystore', 'icecream']) for (const d of ['', '.soldier', '.special']) if (old[l + d] && typeof old[l + d] === 'object') sets[l + d] = old[l + d];
-    save.best = {};
-    for (const l in sets) { save.best[l] = {}; for (const k of ['touch', 'mouse', 'keys']) if (sets[l][k] > 0 && isFinite(sets[l][k])) save.best[l][k] = +sets[l][k]; }
+    if (s.agents && typeof s.agents === 'object') {
+      const all = {};
+      for (const n of Object.keys(s.agents).slice(0, 50)) if (/^[A-Z][A-Za-z0-9 ]{0,39}$/.test(n)) all[n] = { best: cleanBest(s.agents[n] && s.agents[n].best) };
+      if (Object.keys(all).length) { save.agents = all; save.cur = Object.prototype.hasOwnProperty.call(all, s.cur) ? s.cur : Object.keys(all)[0]; }
+    } else {                        // saves from before v1 had one player; the first builds had only the training room
+      const old = s.best && typeof s.best === 'object' ? s.best : {};
+      save.best = cleanBest(Object.assign({ training: old }, old));
+    }
   }
 } catch (_) {}
 const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {} };
