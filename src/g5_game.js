@@ -39,6 +39,7 @@ Object.assign(SOUND, {
   power: () => { tone('sawtooth', 520, 40, 1.3, 0.16); tone('sine', 880, 60, 1.5, 0.26); },
   bell: () => tone('square', 700, 720, 0.1, 0.08),
   bellOff: () => tone('sine', 900, 300, 0.25, 0.22),
+  photo: () => { tone('square', 2400, 900, 0.04, 0.12); tone('triangle', 1200, 500, 0.08, 0.2, 0.09); },
   helper: () => [300, 400, 520].forEach((f, i) => tone('square', f, f * 1.05, 0.08, 0.08, i * 0.07)),
   hint: () => tone('sine', 740, 740, 0.12, 0.1)
 });
@@ -103,7 +104,7 @@ function pointer(dt, job) {
   const a = wrapPi(Math.atan2(-(guideTo[0] - me.x), -(guideTo[1] - me.z)) - me.yaw); put('arrow', Math.round(-a / RAD / 5) * 5, v => { $('arrow').style.transform = 'rotate(' + v + 'deg)'; });
 }
 function jobList(box) {
-  box.replaceChildren(...(level.jobs || []).map(j => { const li = document.createElement('li'); li.textContent = j.text; if (jobDone(j.id)) li.className = 'done'; return li; }));
+  box.replaceChildren(...jobs().map(j => { const li = document.createElement('li'); li.textContent = j.text; if (jobDone(j.id)) li.className = 'done'; return li; }));
 }
 const GOT = { key: 'Got the workshop key!', vest: 'Shield vest! It soaks up static for you.' };
 function playEvents() {
@@ -117,7 +118,8 @@ function playEvents() {
     if (e.kind === 'locked') toast(e.why);
     if (e.kind === 'door') toast(e.letter === 'K' ? 'Workshop open' : 'Alley door open');
     if (e.kind === 'power') { toast('Charging station is off. Now get out the back!'); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
-    if (e.kind === 'bell') toast(mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box in the hall.' : 'The bell is ringing!');
+    if (e.kind === 'photo') { toast('Got the plan on camera!'); spark(level.plan[0], 1.4, level.plan[2], 1.6, 0xdfe8ff); }
+    if (e.kind === 'bell') toast(jobs().some(j => j.id === 'quiet') ? 'The bell! Reach the red box in the hall before it finishes.' : mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box in the hall.' : 'The bell is ringing!');
     if (e.kind === 'bellOff') toast(e.how === 'time' ? 'The bell stopped' : 'Bell off. Nice and quiet.');
     if (e.kind === 'helper') toast('A helper bot is coming');
     if (e.kind === 'hint') toast(touchOn ? e.touch : e.keys);
@@ -129,17 +131,18 @@ function playEvents() {
 /* ---------- cards: start, briefing, pause, results ---------- */
 const NAMES = { touch: 'touch', mouse: 'mouse or trackpad', keys: 'keyboard only' };
 const secs = t => t < 60 ? t.toFixed(1) + ' s' : Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
-let cardKind = 'menu';
+let cardKind = 'menu', lostTo = '';
 function card(kind) {
   const m = !!level.jobs; cardKind = kind;
   $('card').hidden = false; document.body.dataset.card = kind;
-  $('kicker').textContent = { menu: 'S.N.O.O.Z.E. needs you', brief: 'Mission 1', pause: 'Paused', won: m ? 'Mission complete' : 'Room clear', out: 'Tagged out' }[kind];
-  $('title').textContent = { menu: 'Operation Bot Nap', brief: level.name, pause: 'Take a breath', won: m ? 'The Toy Store is saved!' : 'All bots asleep!', out: 'Tagged out!' }[kind];
-  $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, starting at the toy store.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? 'The lights are out, and its bots will help the shopkeeper in the morning.' : '', out: 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
+  $('kicker').textContent = { menu: 'S.N.O.O.Z.E. needs you', brief: 'Mission 1, ' + diff().name, pause: 'Paused', won: (m ? 'Mission complete, ' : 'Room clear, ') + diff().name, out: 'Tagged out' }[kind];
+  $('title').textContent = { menu: 'Operation Bot Nap', brief: level.name, pause: 'Take a breath', won: m ? 'The Toy Store is saved!' : 'All bots asleep!', out: lostTo === 'bell' ? 'The bell got through!' : 'Tagged out!' }[kind];
+  $('lead').textContent = { menu: 'Madame Wideawake, a computer that never sleeps, has sent her bots to keep the whole town up all night. Zap them to sleep, starting at the toy store.', brief: level.brief || '', pause: 'The bots are waiting right where you left them.', won: m ? 'The lights are out, and its bots will help the shopkeeper in the morning.' + (diff().rank < 2 ? ' Ready for ' + Object.values(DIFFS)[diff().rank + 1].name + '? Pick it on the menu.' : ' That was the hardest one there is.') : '', out: lostTo === 'bell' ? 'Madame Wideawake heard it. Next time, get to the red box in the hall, or zap Lookouts before they ring.' : 'Too much static. Sneak behind low crates and let them come to you.' }[kind];
   $('go').textContent = { menu: 'Save the Toy Store', brief: 'Start the mission', pause: 'Keep going', won: 'Play again', out: 'Try again' }[kind];
   $('second').textContent = kind === 'menu' ? 'Training room' : 'Start over'; $('second').hidden = kind !== 'menu' && kind !== 'pause';
   $('home').hidden = kind === 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
+  $('diffs').hidden = kind !== 'menu'; showDiffs();
   $('jobsBox').hidden = !m || (kind !== 'brief' && kind !== 'pause'); if (m) jobList($('jobsList'));
   $('help').hidden = kind === 'won' || kind === 'out' || kind === 'brief'; $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
   $('settings').hidden = kind === 'brief'; $('news').hidden = $('verMenu').hidden = kind !== 'menu';
@@ -158,14 +161,15 @@ function mainButton(fromMouse) {
 }
 // the briefing folds itself into a paper airplane and flies off
 function flyNote() { const p = $('plane'); p.classList.remove('go'); void p.offsetWidth; p.classList.add('go'); }
-function finishRound(won) {
+function finishRound(won, why = '') {
+  lostTo = why;
   state = won ? 'won' : 'out'; if (locked()) document.exitPointerLock(); emit(state, {});
-  const how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', bests = save.best[levelId] || (save.best[levelId] = {}), old = bests[how], best = won && !(old <= roundT);
+  const how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', slot = levelId + (save.diff === 'spy' ? '' : '.' + save.diff), bests = save.best[slot] || (save.best[slot] = {}), old = bests[how], best = won && !(old <= roundT);
   if (best) { bests[how] = Math.round(roundT * 10) / 10; writeSave(); }
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
-    ...(level.target ? [['Target time', secs(level.target) + (won && roundT <= level.target ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], ['Times the bell rang', String(mission.bells)]] : []),
+    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], ['Times the bell rang', String(mission.bells)]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
     ['Frames per second', p ? p.avg + ' (slowest moments ' + p.low + ')' : 'too short to tell']];
@@ -178,14 +182,27 @@ $('second').addEventListener('click', e => { if (state === 'menu') openLevel('tr
 $('home').addEventListener('click', menu);
 $('tc').addEventListener('pointerdown', e => { if (state === 'play' && level.jobs) { e.preventDefault(); listT = listT > 0 ? 0 : 4; } });
 
+/* ---------- difficulty ---------- */
+for (const id in DIFFS) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.diff = id; b.textContent = DIFFS[id].name; b.setAttribute('role', 'radio');
+  b.addEventListener('click', () => setDiff(id)); $('diffRow').append(b);
+}
+function showDiffs() {
+  for (const b of $('diffRow').children) { const on = b.dataset.diff === save.diff; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
+  $('diffSay').textContent = diff().say;
+}
+function setDiff(id) { save.diff = id; writeSave(); if (state === 'menu') openLevel(levelId); showDiffs(); }
+// Left and Right on the menu step through them
+function stepDiff(by) { const all = Object.keys(DIFFS), i = clamp(all.indexOf(save.diff) + by, 0, all.length - 1); setDiff(all[i]); }
+
 /* ---------- settings ---------- */
 function showSettings() {
-  $('sCtl').value = save.ctl; $('sStick').value = save.stick; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute; $('sMusic').checked = save.music;
+  $('sCtl').value = save.ctl; $('sStick').value = save.stick; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sView').value = save.view; $('sViewN').textContent = save.view > 0 ? 'Wider' : save.view < 0 ? 'Narrower' : 'Normal'; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute; $('sMusic').checked = save.music;
   $('hStick').textContent = save.stick === 'turn' ? 'Push up to walk, left or right to turn' : 'Slide any way to move';
   $('sAssistN').textContent = save.assist ? save.assist + '%' : 'Off'; $('sLookN').textContent = save.look + '%';
 }
-for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sAuto', 'sLefty', 'sMute', 'sMusic']) $(id).addEventListener('input', () => {
-  save.ctl = $('sCtl').value; save.stick = $('sStick').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked; save.music = $('sMusic').checked;
+for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sView', 'sAuto', 'sLefty', 'sMute', 'sMusic']) $(id).addEventListener('input', () => {
+  save.ctl = $('sCtl').value; save.stick = $('sStick').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.view = +$('sView').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked; save.music = $('sMusic').checked;
   if (out) out.gain.value = save.mute ? 0 : 0.5;
   writeSave(); applyCtl(); resize(); showSettings(); $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
 });
