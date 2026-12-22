@@ -7,10 +7,12 @@
      B  giant stuffed bear       G  the bots' charging station
      T  play tunnel: you duck through, bots don't fit
      K  door that needs the key  X  door that opens when the power is off
+     O  diner table (low)        F  steel freezer rack       H  garden hedge
+     N  giant ice cream cone     I  icy floor: slow to start and slow to stop
      P  the agent's starting spot                         .  floor
    ====================================================================== */
 const ROOM_H = 3.2, TUNNEL_H = 1.1;
-const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, T: ROOM_H, K: ROOM_H, X: ROOM_H };
+const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, O: 0.9, F: 2.1, H: 2.0, N: 2.6, T: ROOM_H, K: ROOM_H, X: ROOM_H };
 const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // headings on the map
 
 /* ---------- how hard the bots are ----------
@@ -30,7 +32,7 @@ const diff = () => DIFFS[save.diff];
 
 const LEVELS = {
   training: {
-    name: 'Training room', face: RIGHT, view: [10.5, 14.5, UP],
+    name: 'Training room', short: 'Training room', face: RIGHT, view: [10.5, 14.5, UP],
     map: [
       '######################',
       '#....................#',
@@ -59,7 +61,7 @@ const LEVELS = {
   },
 
   toystore: {
-    name: 'Save the Toy Store', face: UP, view: [15.5, 23.4, UP],
+    name: 'Save the Toy Store', short: 'Toy Store', number: 1, face: UP, view: [15.5, 23.4, UP],
     map: [
       '################################',
       '#..............................#',
@@ -125,15 +127,101 @@ const LEVELS = {
     jobs: [
       { id: 'key', text: 'Find the workshop key', short: 'Find the key', spot: [26.5, 9.5] },
       { id: 'power', text: 'Shut down the bot charging station', short: 'Shut down the charger', spot: [18.5, 10.5] },
+      { id: 'robot', from: 2, text: 'Free the toy robot and walk it out', short: 'Free the toy robot', spot: [12.5, 8.5] },
       { id: 'photo', from: 1, text: 'Photograph Madame Wideawake’s takeover plan', short: 'Photograph the plan', spot: [7.5, 9.5] },
       { id: 'exit', text: 'Get out through the back alley', short: 'Get out the back', spot: [29, 2] },
       { id: 'quiet', from: 2, rule: true, text: 'Never let the alarm bell finish ringing' }
     ],
     brief: 'Madame Wideawake wants every toy in town switched on all night, starting here. The key was last seen on the office desk. Her Lookouts ring a bell for help, so be quick or be quiet.',
-    key: [26.5, 1.25, 8.5], vest: [8.5, 1.0, 5.6], plan: [8.5, 1.12, 10.5], station: [18, 8], bell: [9.2, 1.45, 14.04], pad: [30.3, 14.5], exit: [29, 2, 1.3],
+    key: [26.5, 1.25, 8.5], vest: [8.5, 1.0, 5.6], plan: [8.5, 1.12, 10.5], station: [18, 8], robot: [12.5, 7.6], gear: [{ laser: 'popcorn', at: [22.6, 1.0, 12.3] }], bell: [9.2, 1.45, 14.04], pad: [30.3, 14.5], exit: [29, 2, 1.3],
+    words: {
+      saved: 'The Toy Store is saved!', savedLead: 'The lights are out, and its bots will help the shopkeeper in the morning.',
+      key: 'Got the workshop key!', door: 'Workshop open', locked: 'Locked. The key is in the office.', use: 'Shut it down', power: 'Charging station is off. Now get out the back!',
+      act: 'Take a photo', acted: 'Got the plan on camera!'
+    },
     hints: [
       { at: [3, 23, 7, 24], keys: 'Press C to sneak. Low crates hide you then.', touch: 'Tap Sneak. Low crates hide you then.' },
       { at: [1, 18.6, 4, 21], keys: 'The play tunnel sneaks past the front counter.', touch: 'The play tunnel sneaks past the front counter.' }
+    ]
+  },
+
+  icecream: {
+    name: 'Save the Ice Cream Shop', short: 'Ice Cream Shop', number: 2, face: -0.8, view: [12.5, 18.4, UP],
+    map: [
+      '################################',
+      '#........#IIIIIIIIIII#.........#',
+      '#.FF..FF.#IIFFIIIFFII#.WWW..WW.#',
+      '#........#IIIIIIIIIII#.........#',
+      '#.FF..FF.#IFIIIGGIIFI#..WWWW...#',
+      '#........#IFIIIGGIIFI#.........#',
+      '#.CC...S.#IIIIIIIIIII#.CC....S.#',
+      '#......S.#IIFFIIIFFII#.......S.#',
+      '#........#IIIIIIIIIII#.........#',
+      '###..#########K########..####.##',
+      '#..............................#',
+      '#..............................#',
+      '#####..DDDDDDDDDDDDDD..####T####',
+      '#.........................#T#..#',
+      '#..............................#',
+      '#..OO...OO...N...OO...OO.......#',
+      '#..............................#',
+      '#..OO...OO.......OO...OO...CC..#',
+      '#..............................#',
+      '######..###########..###########',
+      '#..............................#',
+      '#..............................#',
+      '#....HHCC.....C.......CC.......#',
+      '#P....H........................#',
+      '################################'
+    ],
+    bots: [
+      { type: 'roller', loop: [[24.5, 16.5], [24.5, 18.5], [12.5, 18.5], [12.5, 16.5]] },
+      { type: 'lookout', loop: [[13.5, 11.2]], face: DOWN },
+      { type: 'sweeper', loop: [[23.5, 8.5], [23.5, 3.5], [29.5, 3.5], [28.5, 8.5]] },
+      { type: 'sweeper', loop: [[5.5, 8.5], [5.5, 3.5], [1.5, 3.5], [1.5, 8.5]] },
+      { type: 'lookout', loop: [[15.5, 7.5]], face: DOWN },
+      { type: 'sweeper', loop: [[28.5, 20.8], [13.5, 20.8]] },
+      { type: 'roller', loop: [[20.5, 14.2], [8.5, 14.2]], from: 1 }
+    ],
+    lamps: [[4.5, 2.5], [4.5, 7], [12.5, 3], [18, 3], [15.5, 7.6], [26, 3.2], [25.5, 7.4], [4, 10.8], [13, 10.8], [21, 10.8], [28.5, 10.8], [5, 14.6], [13, 16.6], [21, 14.6], [28.5, 15.5], [4, 18], [21, 18],
+      [2.6, 21], [11, 23.4], [19, 23.4], [27, 23.4]],
+    zones: [
+      { name: 'storage', at: [0, 0, 10, 9.5], colors: [0xb7a58c, 0xab987f, 0x4b3f7c, 0x9a7bb8, 0xffc15e, 0xd9cbe6] },
+      { name: 'freezer', at: [10, 0, 21, 9.5], colors: [0xbfe6ff, 0xa8d8f8, 0x3e65a8, 0x7fb4e6, 0xf4fbff, 0xc6e4fb] },
+      { name: 'kitchen', at: [21, 0, 32, 9.5], colors: [0xd8dbe6, 0xaab1c6, 0x43507f, 0x4fa7a0, 0xffd27a, 0xe4ead8] },
+      { name: 'counter', at: [0, 9, 32, 12.5], colors: [0xc9b2d0, 0xb79fc2, 0x59407c, 0xe07a9a, 0xfff0c4, 0xf4cfd6] },
+      { name: 'parlor', at: [0, 12.5, 32, 19.5], colors: [0xfff0e0, 0xe58aa4, 0x59407c, 0x58b8a8, 0xfff0c4, 0xf8d6cc] },
+      { name: 'street', at: [0, 19.5, 32, 25], outdoors: true, colors: [0x66709a, 0x606a94, 0x33365a, 0x8a5a5c, 0xb98a5c, 0x7d5054] }
+    ],
+    windows: [[3, 18.98, 2], [10.5, 18.98, 2], [14.5, 18.98, 2], [25.5, 18.98, 2], [11, 20.02, 0], [15, 20.02, 0], [24, 20.02, 0]],
+    signs: [
+      { t: 'Ice Cream', x: 9.6, y: 2.72, z: 10.02, face: DOWN, w: 4.2, col: '#ffb3cc' },
+      { t: 'Freezer', x: 16.2, y: 2.2, z: 10.02, face: DOWN, w: 1.7, col: '#a8e4ff' },
+      { t: 'Storage', x: 6.3, y: 2.2, z: 10.02, face: DOWN, w: 1.5, col: '#d9c2ff' },
+      { t: 'Kitchen', x: 26, y: 2.2, z: 10.02, face: DOWN, w: 1.5, col: '#9af0d0' },
+      { t: 'Delivery hatch', x: 27.5, y: 1.62, z: 14.03, face: DOWN, w: 1.5, col: '#ffd45e' },
+      { t: 'Ice Cream Shop', x: 13, y: 2.85, z: 20.03, face: DOWN, w: 2.6, col: '#ffb3cc' }
+    ],
+    jobs: [
+      { id: 'key', text: 'Find the freezer key in the kitchen', short: 'Find the freezer key', spot: [25.5, 5.5] },
+      { id: 'power', text: 'Switch off the computer in the freezer', short: 'Switch off the computer', spot: [15.5, 6.5] },
+      { id: 'photo', from: 1, text: 'Save the secret recipe book', short: 'Save the recipe book', spot: [2.5, 5.5] },
+      { id: 'exit', text: 'Get back to your scooter on Main Street', short: 'Get to your scooter', spot: [28.5, 21.5] },
+      { id: 'quiet', from: 2, rule: true, text: 'Never let the alarm bell finish ringing' }
+    ],
+    brief: 'Madame Wideawake runs hot, so she hid a computer in the freezer to stay cool. Switch it off before the ice cream melts. The freezer floor is slippery, and the round Roller bots are fast.',
+    key: [25.5, 1.25, 4.5], vest: [4.5, 1.0, 1.6], plan: [2.7, 1.12, 6.5], book: true, station: [16, 5], bell: [19.4, 1.45, 10.04], pad: [1.6, 10.6], exit: [28.5, 21.5, 1.3],
+    gear: [{ laser: 'popcorn', at: [22, 1.0, 10.6] }, { laser: 'prism', at: [11.5, 1.0, 8.4] }],
+    // switching the computer off wakes these up, so the way out isn't the way in
+    wave: [{ type: 'roller', loop: [[10.5, 14.2], [24.5, 14.2], [24.5, 18.5], [6.5, 18.5]], face: RIGHT }, { type: 'roller', loop: [[8.5, 20.8], [24.5, 20.8]], face: RIGHT, from: 1 }],
+    words: {
+      saved: 'The Ice Cream Shop is saved!', savedLead: 'Not one scoop melted, and the Rollers will deliver cones in the morning.',
+      key: 'Got the freezer key!', door: 'Freezer open. Watch your step!', locked: 'Locked. The key is in the kitchen.', use: 'Switch it off', power: 'Computer off! That woke more Rollers. Get to your scooter!',
+      act: 'Take the book', acted: 'Got the recipe book!'
+    },
+    hints: [
+      { at: [5, 20, 9, 22], keys: 'Two doors lead in. A mouse (G) lures bots away.', touch: 'Two doors lead in. The Mouse button lures bots away.' },
+      { at: [25, 13, 31, 16], keys: 'The delivery hatch leads to the kitchen.', touch: 'The delivery hatch leads to the kitchen.' }
     ]
   }
 };

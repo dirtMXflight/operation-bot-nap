@@ -2,7 +2,7 @@
 """Checks for the feel test. Builds the game, then plays it in headless Chrome.
 
     pip install playwright pillow
-    python3 tests/run.py [name ...]        names: rules aim keys touch mouse level levels mission phone layout speed
+    python3 tests/run.py [name ...]        names: rules aim keys touch mouse level levels gear mission shop phone shopphone layout speed
 
 The game clock is stepped by hand, so results don't depend on this computer's speed.
 """
@@ -141,7 +141,7 @@ def t_keys(b):
 
 def t_touch(b):
     p = open_page(b, 844, 390, True)
-    p.tap("#second"); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    p.evaluate("chooseLevel('training')"); p.tap("#go"); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
     cdp = p.context.new_cdp_session(p)
     pts = {}
     def send(kind): cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in pts.items()]})
@@ -197,7 +197,7 @@ def t_touch(b):
 
 def t_mouse(b):
     p = open_page(b)
-    p.click("#second"); p.wait_for_timeout(400); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    p.evaluate("chooseLevel('training')"); p.click("#go"); p.wait_for_timeout(400); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
     check("Start captures the mouse", p.evaluate("locked()"))
     y = p.evaluate("me.yaw"); p.mouse.move(700, 400); p.mouse.move(760, 400); p.evaluate("() => run(.03)")
     check("moving the mouse looks around", p.evaluate("me.yaw") != y and p.evaluate("inp.src") == "mouse")
@@ -209,14 +209,14 @@ def t_mouse(b):
     check("Esc (mouse let go) pauses", p.evaluate("state") == "pause")
     check("no errors", not p.errors, p.errors or "")
     q = open_page(b, init="Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('no', 'SecurityError'))")
-    q.click("#second"); q.wait_for_timeout(200); q.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    q.evaluate("chooseLevel('training')"); q.click("#go"); q.wait_for_timeout(200); q.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
     y = q.evaluate("me.yaw"); q.mouse.move(700, 400); q.mouse.down(); q.mouse.move(800, 400); q.evaluate("() => run(.03)"); turned = abs(q.evaluate("me.yaw") - y); q.mouse.up()
     n = q.evaluate("stats.pulses"); q.mouse.click(700, 400); q.evaluate("() => run(.05)")
     check("if capture is refused, dragging looks and a click zaps", turned > 0.2 and n == 0 and q.evaluate("stats.pulses") == 1, [round(turned, 2), n])
     check("no errors when refused", not q.errors, q.errors or "")
 
 
-OVERLAP = """() => { const ids = ['tl', 'tc', 'foot', ...(touchOn ? ['bFire', 'bAim', 'bSneak', 'bPause', ...(mission.prompt ? ['bUse'] : [])] : mission.prompt ? ['useTag'] : [])], R = ids.map(i => [i, $(i).getBoundingClientRect()]), bad = [];
+OVERLAP = """() => { const ids = ['tl', 'tc', 'foot', ...(touchOn ? ['bFire', 'bAim', 'bSneak', 'bPause', ...(mission.prompt ? ['bUse'] : []), ...(gear.has.length > 1 ? ['bSwap'] : []), ...(level.jobs ? ['bMouse'] : [])] : mission.prompt ? ['useTag'] : [])], R = ids.map(i => [i, $(i).getBoundingClientRect()]), bad = [];
   R.forEach(([i, a], k) => { if (a.left < 0 || a.top < 0 || a.right > innerWidth + .5 || a.bottom > innerHeight + .5) bad.push(i + ' off screen'); for (const [j, c] of R.slice(k + 1)) if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) bad.push(i + '/' + j); }); return bad; }"""
 
 
@@ -227,7 +227,7 @@ def t_layout(b):
         note = p.evaluate("() => { mainButton(false); const r = [$('card').scrollWidth <= innerWidth, $('go').getBoundingClientRect().bottom < innerHeight]; return r[0] && r[1]; }")
         bad = []
         for lefty, lev in ((False, "training"), (True, "training"), (False, "toystore"), (True, "toystore")):
-            p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev === 'toystore' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) mission.key = true; me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
+            p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev === 'toystore' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) { mission.key = true; gear.has = ['whisper', 'popcorn']; } me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
             bad += p.evaluate(OVERLAP)
         check(f"{name} {w}x{h}: nothing overlaps, Start is visible", wide and note and not bad and p.evaluate("touchOn") == bool(touch), bad or "")
         p.context.close()
@@ -239,11 +239,13 @@ def t_level(b):
       if (L.map.some(r => r.length !== MAP_W)) bad.push('uneven rows'); if (L.map.join('').split('P').length !== 2) bad.push('one start needed');
       let pz = L.map.findIndex(r => r.includes('P')), px = L.map[pz].indexOf('P');
       // flood the map from the start, with doors open, ducking through tunnels
-      const seen = new Set([px + ',' + pz]), q = [[px, pz]]; while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of DIRS.slice(0, 4)) { const c = cellAt(x + dx, z + dz), k = (x + dx) + ',' + (z + dz); if (!seen.has(k) && (!(c in TALL) || 'TKX'.includes(c))) { seen.add(k); q.push([x + dx, z + dz]); } } }
-      L.map.forEach((row, z) => [...row].forEach((c, x) => { if ((c === '.' || c === 'T') && !seen.has(x + ',' + z)) bad.push('cut off ' + x + ',' + z); }));
+      const seen = new Set([px + ',' + pz]), q = [[px, pz]]; while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of DIRS.slice(0, 4)) { const c = cellAt(x + dx, z + dz), k = (x + dx) + ',' + (z + dz); if (!seen.has(k) && (!(c in TALL) || 'TKXI'.includes(c))) { seen.add(k); q.push([x + dx, z + dz]); } } }
+      L.map.forEach((row, z) => [...row].forEach((c, x) => { if ('.TI'.includes(c) && !seen.has(x + ',' + z)) bad.push('cut off ' + x + ',' + z); }));
       for (const b of L.bots) b.loop.forEach((w, i) => { if (solidAt(Math.floor(w[0]), Math.floor(w[1]))) bad.push('bot in a wall ' + w); const n = b.loop[(i + 1) % b.loop.length]; if (!findPath(w[0], w[1], n[0], n[1]).length) bad.push('bot cannot walk ' + w + ' to ' + n); });
       for (const j of (L.jobs || []).filter(j => !j.rule)) if (!findPath(px + .5, pz + .5, j.spot[0], j.spot[1], guideSolid).length) bad.push('no way to ' + j.id);
-      if (L.jobs) { const [s1, k] = [findPath(px + .5, pz + .5, 18.5, 10.5), findPath(px + .5, pz + .5, 29, 2)]; if (s1.length || k.length) bad.push('a locked door can be walked around'); }
+      const at = (n, a) => { if (blocksAgent(Math.floor(a[0]), Math.floor(a[a.length - 1])) !== (n === 'on a table')) bad.push(n + ' is misplaced ' + a); };
+      if (L.jobs) { const sp = L.jobs.find(j => j.id === 'power').spot; if (findPath(px + .5, pz + .5, sp[0], sp[1], blocksAgent).length) bad.push('the locked door can be walked around');
+        at('vest', L.vest); at('pad', L.pad); at('exit', L.exit.slice(0, 2)); at('on a table', L.key); at('on a table', L.plan); if (L.robot) at('robot', L.robot); L.gear.forEach(g => at(g.laser, g.at)); (L.wave || []).forEach(b => b.loop.forEach((w, i) => { const n = b.loop[(i + 1) % b.loop.length]; if (!findPath(w[0], w[1], n[0], n[1]).length) bad.push('wave bot cannot walk ' + w); })); }
       return id + ': ' + (bad.join('; ') || 'ok'); })""")
     check("every spot, job and bot route can be reached, and locked doors can't be skipped", all(x.endswith("ok") for x in r), r)
     off = p.evaluate("""() => { setLevel('toystore'); let worst = 0; const inside = (x, y, z) => { const c = cellAt(Math.floor(x), Math.floor(z)); return y <= 0 || y >= ROOM_H || (c in TALL && y <= TALL[c] && (c !== 'T' || y >= TUNNEL_H)); };
@@ -255,18 +257,18 @@ def t_level(b):
     check("line of sight matches a slow, careful check on 3,000 random lines", off == 0, off)
     t = p.evaluate("() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); me.x = 2.5; me.z = 20.5; me.yaw = 0; keys.add('KeyW'); let low = 9; run(6, 60, () => { low = Math.min(low, me.eye); }); keys.clear(); return [me.z, low, me.low]; }")
     check("walking into the play tunnel ducks you through and lets you up", t[0] < 15.7 and t[1] < 1.05 and not t[2], t)
-    w = p.evaluate("""() => { fresh('toystore'); let bad = 0; mission.key = true; for (let i = 0; i < 500; i++) { me.energy = 100; if (i % 25 === 0) { do { me.x = 1.5 + (Math.random() * 29 | 0); me.z = 1.5 + (Math.random() * 25 | 0); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); } keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10);
-        if (blocksAgent(Math.floor(me.x), Math.floor(me.z)) || bots.some(b => solidAt(Math.floor(b.x), Math.floor(b.z)))) bad++; } keys.clear(); return [bad, state]; }""")
-    check("nobody gets stuck in the store in 200 s of random running", w == [0, "play"], w)
-    s = p.evaluate("() => { fresh('toystore'); const a = bots.filter(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)).length; run(12); return [a, bots.map(b => b.mood).join()]; }")
-    check("the front door is a safe place to look around", s[0] == 0 and "c" not in s[1].replace("patrol", ""), s)
+    w = p.evaluate("""() => ['toystore', 'icecream'].map(id => { fresh(id); let bad = 0; mission.key = true; for (let i = 0; i < 500; i++) { me.energy = 100; if (i % 25 === 0) { do { me.x = 1.5 + (Math.random() * 29 | 0); me.z = 1.5 + (Math.random() * (MAP_H - 3) | 0); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); } keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10);
+        if (blocksAgent(Math.floor(me.x), Math.floor(me.z)) || bots.some(b => solidAt(Math.floor(b.x), Math.floor(b.z)))) bad++; } keys.clear(); return [bad, state]; })""")
+    check("nobody gets stuck in either shop in 200 s of random running", w == [[0, "play"], [0, "play"]], w)
+    s = p.evaluate("() => ['toystore', 'icecream'].map(id => { fresh(id); const a = bots.filter(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)).length; run(20); return [a, bots.map(b => b.mood).join()]; })")
+    check("both starting spots are safe places to look around", all(x[0] == 0 and "c" not in x[1].replace("patrol", "") for x in s), s)
     check("no errors", not p.errors, p.errors or "")
 
 
 # A stand-in player for whole missions. It follows the on-screen pointer, zaps what it can see and presses Use.
 # `act` turns its wishes into real key presses or thumb positions.
-MISSION_PLAYER = """([how, level, careful, seed]) => { let sd = (seed || 0) * 7919 + 1; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;   // the same seed plays the same way every time
-  save.diff = level; fresh('toystore'); const down = new Set(), log = [], level_vest = LEVELS.toystore.vest; let n = 0, wasJob = '', side = 1;
+MISSION_PLAYER = """([how, level, careful, seed, place]) => { let sd = (seed || 0) * 7919 + 1; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;   // the same seed plays the same way every time
+  save.diff = level; fresh(place || 'toystore'); const down = new Set(), log = [], level_vest = LEVELS[place || 'toystore'].vest; let n = 0, wasJob = '', side = 1;
   const key = (c, on) => { if (down.has(c) === !!on) return; on ? down.add(c) : down.delete(c); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: c, bubbles: true, cancelable: true })); };
   if (how === 'touch') { setTouchUi(true); T.stick = 9; save.stick = careful ? 'slide' : 'turn'; }   // dodging by thumb needs the Sidesteps setting
   while (state === 'play' && roundT < 400) {
@@ -274,9 +276,9 @@ MISSION_PLAYER = """([how, level, careful, seed]) => { let sd = (seed || 0) * 79
       const j = jobNow(); if (j && j.id !== wasJob) { wasJob = j.id; log.push(j.id + ' at ' + roundT.toFixed(0)); }
       const t = bots.filter(b => b.mood !== 'asleep' && Math.hypot(b.x - me.x, b.z - me.z) < 11 && canSee(me.x, me.eye, me.z, b.x, .8, b.z)).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
       const hush = careful && mission.bell > 0;
-      const go = hush ? [9.5, 14.6] : careful && !mission.vest && mission.key ? [level_vest[0], level_vest[2]] : j.spot;
+      const go = hush ? [LEVELS[levelId].bell[0], LEVELS[levelId].bell[2] + .6] : careful && !mission.vest && mission.key ? [level_vest[0], level_vest[2]] : j.spot;
       let gx, gz; if (t) { gx = t.x; gz = t.z; } else { const q = findPath(me.x, me.z, go[0], go[1], guideSolid); [gx, gz] = q[Math.min(1, q.length - 1)] || j.spot; }
-      const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD, zap = t && Math.abs(e) < 14 && me.heat < .85, walk = !t && Math.abs(e) < 40;
+      const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD, zap = t && Math.abs(e) < 14 && me.heat < .85, waiting = j && j.id === 'exit' && mission.robot && near(LEVELS[levelId].exit.slice(0, 2), 1) , walk = !t && !waiting && Math.abs(e) < 40;
       if (how === 'touch') { T.mx = clamp(-e / 45, -1, 1) + (rnd() - .5) * .2; if (rnd() < .2) side = -side; T.mz = walk && !(careful && me.heat > .5) ? .9 : 0;
         if (careful) { T.mx = t ? side : 0; lookDrag({ x: 0, y: 0, t: 0 }, { clientX: clamp(-(e + (rnd() - .5) * 8) / .32, -60, 60) * .7, clientY: 0, timeStamp: 100 }); } T.fire = zap ? { id: 8 } : null; if (mission.prompt) { const b = $('bUse'); hud(0); b.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31, bubbles: true })); } }
       else { key('ArrowLeft', e > (t ? 7 : 10)); key('ArrowRight', e < (t ? -7 : -10)); key('ArrowUp', walk); key('Space', zap); if (rnd() < .2) side = -side; key('KeyD', careful && t && side > 0); key('KeyA', careful && t && side < 0); if (careful && !t && me.heat > .5) key('ArrowUp', false); key('KeyE', !!mission.prompt && n % 12 === 1); }
@@ -292,13 +294,8 @@ DIFF_NAMES = {"spy": "Spy", "soldier": "Soldier", "special": "Special Forces"}
 
 def t_mission(b):
     p = open_page(b)
-    tally = {}
-    for d, careful, n in (("special", 0, 1), ("special", 1, 12), ("soldier", 0, 1), ("soldier", 1, 12), ("spy", 0, 1)):
-        runs = [p.evaluate(MISSION_PLAYER, ["keys", d, careful, i]) for i in range(n)]
-        tally[d + (", weaving" if careful else ", standing still to zap")] = f"{sum(r['state'] == 'won' for r in runs)} of {n}"
-        print("     ", d, "weaving" if careful else "still", [(r["state"], r["time"], r["energy"], r["bells"]) for r in runs])
-    check("Spy forgives a player who never dodges", runs[0]["state"] == "won", runs[0])
-    check("Soldier and Special Forces can both be won with keys alone by dodging", not tally["soldier, weaving"].startswith("0 ") and not tally["special, weaving"].startswith("0 "), tally)
+    play_all(p, "keys", "toystore")
+    p.evaluate(MISSION_PLAYER, ["keys", "spy", 0, 1])
     p.wait_for_function("!document.getElementById('card').hidden")
     check("results show the target time and bots", "Target time" in p.inner_text("#results") and p.inner_text("#title") == "The Toy Store is saved!")
     d = p.evaluate("""() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = {}; me.x = 13.5; me.z = 14.6; me.yaw = 0; keys.add('KeyW'); run(1); o.locked = me.z > 14; mission.key = true; run(1.5); o.opens = me.z < 13.4; keys.clear();
@@ -327,7 +324,7 @@ def t_levels(b):
     p.click("#diffRow button:nth-child(2)"); check("a click picks it too", p.evaluate("save.diff") == "soldier" and p.get_attribute("#diffRow button:nth-child(2)", "aria-checked") == "true")
     p.click("#go"); check("the briefing lists the extra job", "Photograph" in p.inner_text("#jobsBox") and "Soldier" in p.inner_text("#kicker"))
     n = p.evaluate("""() => ['spy', 'soldier', 'special'].map(d => { save.diff = d; fresh('toystore'); return [jobs().length, bots.length, bots[0].hp]; })""")
-    check("harder levels add jobs, bots and hits", n == [[3, 7, 3], [4, 8, 4], [5, 8, 4]], n)
+    check("harder levels add jobs, bots and hits", n == [[3, 7, 3], [4, 8, 4], [6, 8, 4]], n)
     q = p.evaluate("""() => ['spy', 'soldier', 'special'].map(d => { save.diff = d; fresh(); park([[10.5, 9.5]]); run(60, 60, () => { if (bots[0].mood === 'patrol') bots[0].home = Math.PI; }); return [state, +roundT.toFixed(1)]; })""")
     check("standing still ends sooner on each harder level", all(x[0] == "out" for x in q) and q[0][1] > q[1][1] > q[2][1] > 4, q)
     e = p.evaluate("""() => { save.diff = 'soldier'; fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = {}; mission.key = mission.power = true; me.x = 29; me.z = 2; run(.1); o.early = state; me.x = 7.5; me.z = 9.6; run(.05); o.prompt = mission.prompt; inp.use = 1; run(.05); o.photo = mission.photo; me.x = 29; me.z = 2; run(.05); o.end = state;
@@ -341,14 +338,52 @@ def t_levels(b):
     check("no errors", not p.errors, p.errors or "")
 
 
+def t_gear(b):
+    p = open_page(b)
+    r = p.evaluate("""() => { const o = {}; const shots = id => { fresh(); park([[17.5, 8.5]]); me.x = me.z = 1.6; gear.now = id; keys.add('Space'); let hot = 0; run(12, 60, () => { if (me.hot && !hot) hot = roundT; }); keys.clear(); return +hot.toFixed(1); };
+      o.hot = Object.keys(LASERS).map(shots);
+      const sleep = (id, dist) => { fresh(); park([[10.5, 14.5 - dist], [17.5, 8.5]]); bots[0].hp = 3; gear.now = id; let t = 0; inp.src = 'mouse'; run(6, 60, () => { me.x = 10.5; me.z = 14.5; bots[0].x = 10.5; bots[0].z = 14.5 - dist; me.energy = 100; face(10.5, .8, 14.5 - dist); inp.tap = 1; if (!t && bots[0].mood === 'asleep') t = roundT; }); return +t.toFixed(2); };
+      o.near = Object.keys(LASERS).map(i => sleep(i, 2)); o.far = Object.keys(LASERS).map(i => sleep(i, 9.5)); return o; }""")
+    check("every laser setting overheats if you hold it", all(1.5 < x < 9 for x in r["hot"]), r["hot"])
+    check("Prism is best up close and no use far away; Popcorn is the fastest at range", r["near"][2] < r["near"][0] and r["far"][2] == 0 and 0 < r["far"][1] < r["far"][0], r)
+    k = p.evaluate("""() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = [gear.has.join()]; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.1); o.push(gear.now); [me.x, me.z] = [22.6, 12.3]; run(.1); o.push(gear.has.join(), gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.4); o.push(gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2' })); o.push(gear.now); return o; }""")
+    check("lasers are found, then switched with Q or a number", k == ["whisper", "whisper", "whisper,popcorn", "popcorn", "whisper", "popcorn"], k)
+    m = p.evaluate("""() => { fresh('toystore'); bots.forEach((b, i) => { if (i !== 3) b.mood = 'asleep'; }); const b = bots[3]; me.x = 2.5; me.z = 14.6; me.yaw = 0; inp.sneak = true; run(.1); const o = []; inp.mouse = 1; run(.1); o.push(gear.mice, !!gear.mouse); me.x = 7; /* step out of the doorway */ let near = 99, seen = 0; run(8.5, 60, () => { if (gear.mouse) near = Math.min(near, Math.hypot(b.x - gear.mouse.x, b.z - gear.mouse.z)); seen = Math.max(seen, b.mood === 'chase' ? 1 : 0); }); o.push(near < 3); run(1); o.push(!gear.mouse); inp.mouse = 1; run(12); inp.mouse = 1; run(.1); o.push(gear.mice, !!gear.mouse); return o; }""")
+    check("the wind-up mouse lures a bot, wears out, and you get two", m == [1, True, True, True, 0, False], m)
+    i = p.evaluate("""() => { const slip = z => { fresh('icecream'); bots.forEach(b => { b.mood = 'asleep'; }); mission.key = true; me.x = 15.5; me.z = z; me.yaw = Math.PI / 2; me.vx = -4.2; const x = me.x; me.vz = 0; run(1.5); return +(x - me.x).toFixed(2); }; return [slip(10.8), slip(6.5)]; }""")
+    check("you slide on the freezer floor and nowhere else", i[0] < 0.6 and i[1] > 1.2, f"{i} meters to stop")
+    b_ = p.evaluate("""() => { save.diff = 'special'; fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = {}; mission.key = mission.power = mission.photo = true; openDoors.add('K'); openDoors.add('X'); o.job = jobNow().id; me.x = 12.5; me.z = 8.9; run(.05); o.ask = mission.prompt; inp.use = 1; run(.05); o.free = mission.robot;
+      me.x = 29; me.z = 2; run(.1); o.alone = state; let t = 0; run(30, 60, () => { t = roundT; }); o.end = state; o.t = +t.toFixed(0);
+      fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); mission.robot = true; me.x = 2.5; me.z = 20.5; pal.x = 2.5; pal.z = 21.5; me.yaw = 0; keys.add('KeyW'); run(5); keys.clear(); run(3); o.tunnel = pal.z < 17; save.diff = 'spy'; return o; }""")
+    check("the freed robot follows you anywhere, and you can't leave without it", [b_["job"], b_["ask"], b_["free"], b_["alone"], b_["end"], b_["tunnel"]] == ["robot", "Free the robot", True, "play", "won", True], b_)
+    w = p.evaluate("""() => ['spy', 'soldier'].map(d => { save.diff = d; fresh('icecream'); const n = bots.length; bots.forEach(b => { b.mood = 'asleep'; }); mission.key = true; openDoors.add('K'); me.x = 15.5; me.z = 6.6; run(.05); inp.use = 1; run(.05); const r = [mission.power, bots.length - n]; save.diff = 'spy'; return r; })""")
+    check("switching off the freezer computer wakes Rollers: one on Spy, two on Soldier", w == [[True, 1], [True, 2]], w)
+    check("no errors", not p.errors, p.errors or "")
+
+
+def play_all(p, how, place):
+    """Every difficulty of one mission, with seeded stand-in players. Harder ones only have to be possible."""
+    for d in ("spy", "soldier", "special"):
+        runs = [p.evaluate(MISSION_PLAYER, [how, d, 0 if d == "spy" else 1, i, place]) for i in range(3 if d == "spy" else 10)]
+        won = sum(r["state"] == "won" for r in runs)
+        print("     ", d, [(r["state"], r["time"], r["energy"], r["bells"]) for r in runs])
+        check(f"{LEVELS[place]}, {DIFF_NAMES[d]}, {how}: {'always won' if d == 'spy' else 'can be won'}", won == 3 if d == "spy" else won > 0, f"{won} of {len(runs)}")
+
+
+LEVELS = {"toystore": "Toy Store", "icecream": "Ice Cream Shop"}
+
+
+def t_shop(b):
+    p = open_page(b); play_all(p, "keys", "icecream"); check("no errors", not p.errors, p.errors or "")
+
+
+def t_shopphone(b):
+    p = open_page(b, 844, 390, True); play_all(p, "touch", "icecream"); check("no errors", not p.errors, p.errors or "")
+
+
 def t_phone(b):
     p = open_page(b, 844, 390, True)
-    runs = [p.evaluate(MISSION_PLAYER, ["touch", "spy", 0, i]) for i in range(3)]
-    check("the whole mission can be won with the left thumb, Zap and Use, 3 of 3", all(r["state"] == "won" for r in runs), runs[0])
-    for d in ("soldier", "special"):
-        runs = [p.evaluate(MISSION_PLAYER, ["touch", d, 1, i]) for i in range(12)]
-        print("     ", d, [(r["state"], r["time"], r["energy"], r["bells"]) for r in runs])
-        check(f"{DIFF_NAMES[d]} can be won with touch, sidestepping", any(r["state"] == "won" for r in runs), f"{sum(r['state'] == 'won' for r in runs)} of 12")
+    play_all(p, "touch", "toystore")
     p.evaluate("() => { save.diff = 'spy'; }")
     p.evaluate("() => { fresh('toystore'); hud(.016); }"); p.tap("#tc"); p.evaluate("() => hud(.016)")
     check("tapping the job shows the list", p.is_visible("#list") and "back alley" in p.inner_text("#list"))
@@ -357,13 +392,13 @@ def t_phone(b):
 
 def t_speed(b):
     p = open_page(b)
-    r = p.evaluate("""() => { const o = []; for (const id of ['training', 'toystore']) { fresh(id); let calls = 0, tris = 0; if (id === 'toystore') { mission.bell = 9; sendHelper(); }
-      for (let i = 0; i < 70; i++) { do { me.x = 1.5 + Math.random() * (MAP_W - 3); me.z = 1.5 + Math.random() * (MAP_H - 3); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); me.yaw = Math.random() * 6; for (let k = 0; k < 8; k++) balls[k] = { x: 5 + k, y: 1, z: 5, vx: 0, vy: 0, vz: 0, t: 0 }; showPulse({ x: 5, y: 1, z: 5, hit: 1 }); draw(.016); calls = Math.max(calls, renderer.info.render.calls); tris = Math.max(tris, renderer.info.render.triangles); } o.push([id, calls, tris]); }
+    r = p.evaluate("""() => { const o = []; for (const id of ['training', 'toystore', 'icecream']) { fresh(id); let calls = 0, tris = 0; if (level.jobs) { gear.mouse = { x: 5, z: 5, yaw: 0, t: 2, squeak: 1 }; mission.bell = 9; sendHelper(); }
+      for (let i = 0; i < 70; i++) { do { me.x = 1.5 + Math.random() * (MAP_W - 3); me.z = 1.5 + Math.random() * (MAP_H - 3); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); me.yaw = Math.random() * 6; for (let k = 0; k < 8; k++) balls[k] = { x: 5 + k, y: 1, z: 5, vx: 0, vy: 0, vz: 0, t: 0 }; showPulse({ x: 5, y: 1, z: 5, hit: 1, id: 'whisper', first: true }); draw(.016); calls = Math.max(calls, renderer.info.render.calls); tris = Math.max(tris, renderer.info.render.triangles); } o.push([id, calls, tris]); }
       fresh('toystore'); bots.forEach(b => { b.mood = 'chase'; }); let t = performance.now(); for (let i = 0; i < 1200; i++) { me.energy = 100; update(1 / 60); fx.length = 0; } o.push(+((performance.now() - t) / 1200).toFixed(3)); t = performance.now(); buildLevel(); o.push(Math.round(performance.now() - t)); return o; }""")
     kb = (ROOT / "dist" / "operation-bot-nap.html").stat().st_size / 1024
-    check("under 120 draw calls and 80,000 triangles in both levels", all(x[1] < 120 and x[2] < 80000 for x in r[:2]), r[:2])
-    check("game rules take under 1 ms a frame with every bot chasing", r[2] < 1, f"{r[2]} ms")
-    check("the store is built in under half a second", r[3] < 500, f"{r[3]} ms")
+    check("under 120 draw calls and 80,000 triangles in every level", all(x[1] < 120 and x[2] < 80000 for x in r[:3]), r[:3])
+    check("game rules take under 1 ms a frame with every bot chasing", r[3] < 1, f"{r[3]} ms")
+    check("the store is built in under half a second", r[4] < 500, f"{r[4]} ms")
     check("offline file under 1.2 MB", kb < 1200, f"{kb:.0f} KB")
 
 
@@ -377,7 +412,7 @@ if __name__ == "__main__":
             try:
                 TESTS[n](br)
             except Exception as e:                                       # a crash is a failure, not a reason to skip the rest
-                check(f"{n} ran to the end", False, str(e)[:400])
+                check(f"{n} ran to the end", False, str(e)[:900])
         br.close()
     print(f"\n{sum(results)}/{len(results)} passed")
     sys.exit(0 if all(results) else 1)
