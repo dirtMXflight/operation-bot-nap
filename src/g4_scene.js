@@ -147,7 +147,7 @@ function lightAt(x, y, z, n) {
 }
 function buildLevel() {
   const shapes = new Map();
-  const chunk = (x, z) => { const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK); if (!shapes.has(k)) shapes.set(k, new Shape()); return shapes.get(k); };
+  const chunk = (x, z) => { const k = floorOf(z) + ',' + Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK); if (!shapes.has(k)) shapes.set(k, new Shape()); return shapes.get(k); };
   const lit = (q, n, k) => { const l = lightAt(q[0], q[1], q[2], n); return [Math.min(1, k[0] * l[0]), Math.min(1, k[1] * l[1]), Math.min(1, k[2] * l[2])]; };
   const face = (a, b, c, d, n, col) => { const k = hex(col); chunk((a[0] + c[0]) / 2, (a[2] + c[2]) / 2).quad(a, b, c, d, lit(a, n, k), lit(b, n, k), lit(c, n, k), lit(d, n, k)); };
   // round things (bears, lamps, machine parts) use one lamp-light value for the spot they stand on
@@ -284,7 +284,7 @@ function buildLevel() {
     chunk(x, z).quad(P(a, y0), P(b, y0), P(b, y1), P(a, y1), c0, c0, c1, c1);
   }
   const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  for (const s of shapes.values()) { const m = s.mesh(); m.material = mat; g.add(m); }
+  for (const [k, s] of shapes) { const m = s.mesh(); m.material = mat; m.userData.floor = parseInt(k, 10); g.add(m); }
   // stars and a moon over whatever is outdoors
   const skies = level.zones.filter(q => q.outdoors);
   if (skies.length) {
@@ -294,7 +294,7 @@ function buildLevel() {
   }
   for (const q of level.signs) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.w * 0.25), new THREE.MeshBasicMaterial({ map: signPicture(q.t, q.col), transparent: true }));
-    m.position.set(q.x, q.y, q.z); m.rotation.y = q.face + Math.PI; g.add(m);
+    m.position.set(q.x, q.y, q.z); m.rotation.y = q.face + Math.PI; m.userData.floor = floorOf(q.z); g.add(m);
   }
   lightMemo.clear(); g.userData.mat = mat; return g;
 }
@@ -368,11 +368,11 @@ function drawProps(dt) {
 /* the fire engine and its pups */
 let out_ = 0;                                                            // seconds since you climbed aboard
 function drawEngine(p, t, dt) {
-  const on = mission.engine, z = level.engine.at[1] + out_ * out_ * 0.68;
+  p.engine.g.visible = floorOf(me.z) === floorOf(level.engine.at[1]); const on = mission.engine, z = level.engine.at[1] + out_ * out_ * 0.68;
   p.engine.g.position.set(level.engine.at[0] + (on ? Math.sin(t * 41) * 0.006 : 0), 0, z);
   p.engine.lights.forEach((s, i) => { s.visible = on; s.material.opacity = 0.45 + 0.35 * Math.sin(t * 5 + i * Math.PI); });   // under one soft pulse a second
   p.pups.forEach((v, i) => {
-    const q = pups[i]; v.g.visible = !!q && !(q.wait > 0); if (!q) return;
+    const q = pups[i]; v.g.visible = !!q && !(q.wait > 0) && floorOf(q.z) === floorOf(me.z); if (!q) return;
     v.g.position.set(q.x, q.y, q.z + (on ? z - level.engine.at[1] : 0)); v.body.rotation.set(0, q.yaw, 0); v.body.position.y = q.up ? Math.abs(Math.sin(t * 7 + i)) * 0.05 : Math.sin(t * 1.6 + i) * 0.008;
     v.screen.material.map = faceTex[q.up ? 'patrol' : 'asleep']; v.tail.rotation.z = q.up ? Math.sin(t * 13 + i) * 0.5 : 0; v.glow.visible = !q.up; v.glow.material.opacity = 0.3 + 0.12 * Math.sin(t * 2.2);
   });
@@ -437,10 +437,11 @@ function draw(dt) {
   rollOut(dt); cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
 
   clock += dt; drawProps(dt);
+  const here = floorOf(me.z); if (level.floors) for (const m of room.children) if (m.userData.floor !== undefined) m.visible = m.userData.floor === here;   // the other floors can't be seen, so don't draw them
   for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
   bots.forEach((b, i) => {
     const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
-    v.g.position.set(b.x, 0, b.z); v.g.visible = true; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
+    v.g.position.set(b.x, 0, b.z); v.g.visible = floorOf(b.z) === here; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
     if (b.type === 'hydrant') {                                          // the costume pops up and off when it's found out
       const c = v.g.userData.costume, hid = b.mood === 'hidden'; c.userData.u = hid ? 0 : Math.min(1, (c.userData.u || 0) + dt * 2.5); const u = c.userData.u;

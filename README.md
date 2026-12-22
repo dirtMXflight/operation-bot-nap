@@ -4,7 +4,7 @@ A first-person spy laser-tag adventure for the dirtMXflight Arcade. Runaway bots
 
 **Play:** https://dirtmxflight.github.io/operation-bot-nap/
 
-**Three missions so far.** Save the Toy Store, Save the Ice Cream Shop and Save the Bike Shop, each on Spy, Soldier and Special Forces, plus a small training room. Harder settings add jobs as well as sharper bots. Gear: four laser settings (Whisper, Popcorn, Prism, Stargazer), a wind-up mouse that lures bots, a shield vest, and a dirt bike to ride in the Bike Shop. The web version has agent names and leaderboards, shared with Sky Spangled and Dust Devil MX.
+**Four missions so far.** Save the Toy Store, Save the Ice Cream Shop, Save the Bike Shop and Save the Fire Station, each on Spy, Soldier and Special Forces, plus a small training room. Harder settings add jobs as well as sharper bots. Gear: four laser settings (Whisper, Popcorn, Prism, Stargazer), a wind-up mouse that lures bots, a shield vest, a dirt bike to ride in the Bike Shop, and a fire hose in the Fire Station. The web version has agent names and leaderboards, shared with Sky Spangled and Dust Devil MX.
 
 ## Build and test
 
