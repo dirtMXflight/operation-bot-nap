@@ -127,7 +127,7 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
 .small{font-size:15px;color:var(--soft)}
 #rOnline{margin:0 0 8px!important}
 #updBanner,.olmsg{padding:9px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--lamp);margin:0 0 12px}
-.overlay{position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:rgba(11,18,48,.96);display:flex;padding:calc(10px + var(--st)) calc(14px + var(--sr)) calc(10px + var(--sb)) calc(14px + var(--sl));z-index:5}
+.overlay{position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:var(--night);display:flex;padding:calc(10px + var(--st)) calc(14px + var(--sr)) calc(10px + var(--sb)) calc(14px + var(--sl));z-index:5}
 #privacy{z-index:6}
 .sheet{margin:auto;width:min(460px,100%)}.sheet.wide{width:min(620px,100%)}
 .sheet h2{font:400 34px/1.1 Anton,Impact,sans-serif;margin:0 0 10px}
