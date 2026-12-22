@@ -58,6 +58,9 @@ Object.assign(SOUND, {
   hint: () => tone('sine', 740, 740, 0.12, 0.1),
   pole: () => tone('sine', 1100, 240, 0.8, 0.14),
   ladder: () => [0, 1, 2, 3].forEach(i => tone('triangle', 300 + i * 70, 280 + i * 70, 0.06, 0.16, i * 0.17)),
+  dash: () => { tone('sawtooth', 160, 420, 0.22, 0.06); tone('sine', 260, 620, 0.2, 0.14); },
+  puff: () => tone('sine', 380, 170, 0.35, 0.16),
+  boing: () => tone('sine', 190, 330, 0.22, 0.07),
   land: () => tone('sine', 120, 55, 0.14, 0.26),
   surprise: () => { tone('square', 300, 1200, 0.16, 0.12); tone('triangle', 1400, 900, 0.18, 0.18, 0.14); },
   bark: () => [0, 0.16].forEach(w => { tone('square', 480, 300, 0.09, 0.12, w); tone('triangle', 700, 380, 0.09, 0.2, w); }),
@@ -98,6 +101,10 @@ function hud(dt) {
   put('shield', Math.ceil(me.shield), v => { $('shield').style.transform = 'scaleX(' + v / 50 + ')'; $('shieldBox').hidden = !v; });
   put('energy', Math.ceil(me.energy), v => { $('energy').style.transform = 'scaleX(' + v / 100 + ')'; $('energyN').textContent = v; $('energyBox').classList.toggle('low', v <= 30); });
   put('heat', Math.round(me.heat * 50), v => { $('heat').style.transform = 'scaleX(' + v / 50 + ')'; });
+  put('run', Math.round(me.run / RUN.full * 50), v => { $('run').style.transform = 'scaleX(' + v / 50 + ')'; $('bRun').style.setProperty('--left', v * 2 + '%'); });   // the touch button is its own bar
+  put('puffed', me.puffed, v => { $('runBox').classList.toggle('puffed', v); $('bRun').classList.toggle('puffed', v); $('runT').textContent = v ? 'Catching your breath' : 'Run'; });
+  if (me.running) runTold = true;
+  if (!runTold && state === 'play' && level.jobs && roundT > 14 && toastT <= 0) { runTold = true; toast(touchOn ? 'Tap Run for a burst of speed' : 'Hold Shift or X to run'); }
   put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); });
   put('gun', me.hot ? 'Cooling down' : gun().name + (gear.now === 'hose' ? '' : ' laser'), v => { $('heatT').textContent = v; });
   put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v === 'Fire hose' ? 'Hose' : v; $('bSwap').classList.toggle('ready', !!v); });
@@ -114,6 +121,7 @@ function hud(dt) {
   put('hurt', hurtT > 0, v => { $('hurt').style.opacity = v ? 1 : 0; });
   if (hurtT > 0) { const a = wrapPi(Math.atan2(-(hurtFrom[0] - me.x), -(hurtFrom[1] - me.z)) - me.yaw); $('hurt').style.transform = 'rotate(' + (-a / RAD).toFixed(0) + 'deg)'; }
 }
+let runTold = false;                    // mention running once per visit, unless it's already been used
 /* the pointer under the clock: which way the next job is, following the halls and not the straight line */
 let guideT = 0, guideTo = null, listT = 0;
 function pointer(dt, job) {
@@ -179,7 +187,7 @@ function card(kind) {
   $('second').hidden = kind !== 'pause';
   $('home').hidden = kind === 'menu'; $('moreGames').hidden = kind !== 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
-  $('diffs').hidden = kind !== 'menu'; showDiffs();
+  $('diffs').hidden = $('funBox').hidden = kind !== 'menu'; showDiffs(); showFuns();
   $('jobsBox').hidden = !m || (kind !== 'brief' && kind !== 'pause'); if (m) jobList($('jobsList'));
   $('help').hidden = kind === 'won' || kind === 'out' || kind === 'brief'; $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
   $('settings').hidden = kind === 'brief'; $('news').hidden = $('foot2').hidden = $('onlineRow').hidden = kind !== 'menu';
@@ -202,13 +210,15 @@ function flyNote() { const p = $('plane'); p.classList.remove('go'); void p.offs
 function finishRound(won, why = '') {
   lostTo = why;
   state = won ? 'won' : 'out'; if (locked()) document.exitPointerLock(); emit(state, {});
-  const how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', slot = levelId + (save.diff === 'spy' ? '' : '.' + save.diff), bests = save.best[slot] || (save.best[slot] = {}), old = bests[how], best = won && !(old <= roundT);
+  const had = beaten(), how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', slot = levelId + (save.diff === 'spy' ? '' : '.' + save.diff), bests = save.best[slot] || (save.best[slot] = {}), old = bests[how], best = won && !fun && !(old <= roundT);   // fun modes never count
   if (best) { bests[how] = Math.round(roundT * 10) / 10; writeSave(); }
-  if (won && hooks.won) hooks.won({ level: levelId, diff: save.diff, t: Math.round(roundT * 1000), ctl: inp.used.touch ? 'touch' : 'keys' });
+  const opened = Object.values(FUNS).filter(f => f.need > had && f.need <= beaten()).map(f => f.name);
+  if (won && !fun && hooks.won) hooks.won({ level: levelId, diff: save.diff, t: Math.round(roundT * 1000), ctl: inp.used.touch ? 'touch' : 'keys' });
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
     ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
+    ...(fun ? [['Fun mode', FUNS[fun].name + ' (times don’t count)']] : []), ...(opened.length ? [['Fun mode unlocked', opened.join(', ')]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
     ['Frames per second', p ? p.avg + ' (slowest moments ' + p.low + ')' : 'too short to tell']];
@@ -216,7 +226,7 @@ function finishRound(won, why = '') {
   // a beat to enjoy it before the card covers the room
   const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? level.outro || (level.jobs ? 1800 : 900) : 500);
 }
-$('start').addEventListener('click', e => mainButton(e.detail > 0));
+$('start').addEventListener('click', e => { if (save.tilt && touchOn) askTilt(); mainButton(e.detail > 0); });
 $('second').addEventListener('click', e => startRound(e.detail > 0));
 $('home').addEventListener('click', menu);
 $('tc').addEventListener('pointerdown', e => { if (state === 'play' && level.jobs) { e.preventDefault(); listT = listT > 0 ? 0 : 4; } });
@@ -242,17 +252,41 @@ function setDiff(id) { save.diff = id; writeSave(); if (state === 'menu') openLe
 // Left and Right on the menu step through them
 function stepDiff(by) { const all = Object.keys(DIFFS), i = clamp(all.indexOf(save.diff) + by, 0, all.length - 1); setDiff(all[i]); }
 
+/* ---------- fun modes ---------- */
+for (const id of ['', ...Object.keys(FUNS)]) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.fun = id; b.setAttribute('role', 'radio');
+  b.addEventListener('click', () => { if (!id || funOpen(id)) { save.fun = id; writeSave(); if (state === 'menu') openLevel(levelId); showFuns(); } else showFuns(id); }); $('funRow').append(b);
+}
+// asked: a locked one somebody tapped, so the line below says how to open it
+function showFuns(asked) {
+  const now = funOpen(save.fun) ? save.fun : '', n = beaten(), next = asked || Object.keys(FUNS).find(id => !funOpen(id));
+  for (const b of $('funRow').children) {
+    const id = b.dataset.fun, on = id === now, open = !id || funOpen(id);
+    b.textContent = id ? FUNS[id].name + (open ? '' : ' (locked)') : 'Off'; b.classList.toggle('locked', !open); b.setAttribute('aria-checked', on);
+  }
+  const how = next && 'To open ' + FUNS[next].name + ', beat the target time in ' + FUNS[next].need + (FUNS[next].need > 1 ? ' different missions' : ' mission') + '. You have ' + n + '.';
+  $('funSay').textContent = asked ? how : now ? FUNS[now].say + ' Times don’t count.' : how || 'All open! Times don’t count while one is on.';
+}
+
 /* ---------- settings ---------- */
 function showSettings() {
   $('sCtl').value = save.ctl; $('sStick').value = save.stick; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sView').value = save.view; $('sViewN').textContent = save.view > 0 ? 'Wider' : save.view < 0 ? 'Narrower' : 'Normal'; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute; $('sMusic').checked = save.music;
   $('hStick').textContent = save.stick === 'turn' ? 'Push up to walk, left or right to turn' : 'Slide any way to move';
+  $('sTilt').checked = save.tilt; $('sTiltAmt').value = save.tiltAmt; $('sTiltN').textContent = save.tiltAmt + '%'; $('tiltRow').hidden = !tiltable(); $('tiltAmtRow').hidden = !tiltable() || !save.tilt; $('tiltSay').textContent = tilt.say; $('tiltSay').hidden = !tilt.say || !tiltable();
   $('sAssistN').textContent = save.assist ? save.assist + '%' : 'Off'; $('sLookN').textContent = save.look + '%';
 }
-for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sView', 'sAuto', 'sLefty', 'sMute', 'sMusic']) $(id).addEventListener('input', () => {
+for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sView', 'sAuto', 'sLefty', 'sMute', 'sMusic', 'sTilt', 'sTiltAmt']) $(id).addEventListener('input', () => {
   save.ctl = $('sCtl').value; save.stick = $('sStick').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.view = +$('sView').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked; save.music = $('sMusic').checked;
   if (out) out.gain.value = save.mute ? 0 : 0.5;
+  const wants = $('sTilt').checked && !save.tilt; save.tilt = $('sTilt').checked; save.tiltAmt = +$('sTiltAmt').value; if (wants) tryTilt(); else if (!save.tilt) tilt.say = '';
   writeSave(); applyCtl(); resize(); showSettings(); $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
 });
+
+// just switched on: ask if the device wants asking, then say so if no readings come (the claude.ai copy can't get any)
+async function tryTilt() {
+  tilt.seen = false; if (!await askTilt()) { showSettings(); return; }
+  setTimeout(() => { if (save.tilt && !tilt.seen) { tilt.say = 'No tilt readings here. It works in the web version, on phones and tablets.'; showSettings(); } }, 1500);
+}
 
 /* ---------- speed: measure it, and lower sharpness before it feels slow ---------- */
 const perf = {

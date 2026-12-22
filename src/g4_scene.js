@@ -432,7 +432,7 @@ addEventListener('resize', resize);
 /* ---------- draw one frame ---------- */
 const tmp = new THREE.Vector3();
 function draw(dt) {
-  const zoom = inp.aim && state === 'play' ? gun().zoom || 0.6 : 1, f = fov * zoom;
+  const zoom = inp.aim && state === 'play' ? gun().zoom || 0.6 : 1, f = fov * zoom + (me.running && state === 'play' ? 5 : 0);   // running widens the view a touch
   cam.fov += (f - cam.fov) * ease(16, dt); cam.updateProjectionMatrix();
   rollOut(dt); cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
 
@@ -441,7 +441,7 @@ function draw(dt) {
   for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
   bots.forEach((b, i) => {
     const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
-    v.g.position.set(b.x, 0, b.z); v.g.visible = floorOf(b.z) === here; v.shade.visible = Math.hypot(b.x - me.x, b.z - me.z) < 13; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
+    v.g.position.set(b.x, asleep && fun === 'moon' ? Math.min(1.25, b.sleepT * 0.4) + Math.sin(b.sleepT * 1.3 + i) * 0.06 : 0, b.z); v.g.visible = floorOf(b.z) === here; v.shade.visible = Math.hypot(b.x - me.x, b.z - me.z) < 13; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6) * botSize()); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
     if (b.type === 'hydrant') {                                          // the costume pops up and off when it's found out
       const c = v.g.userData.costume, hid = b.mood === 'hidden'; c.userData.u = hid ? 0 : Math.min(1, (c.userData.u || 0) + dt * 2.5); const u = c.userData.u;
@@ -456,7 +456,7 @@ function draw(dt) {
     v.icon.position.set(0, 1.92 + (asleep ? Math.sin(b.sleepT * 1.6) * 0.07 : 0), 0);
   });
   ballView.forEach((m, i) => { const p = balls[i]; m.visible = !!p; if (p) { m.position.set(p.x, p.y, p.z); m.rotation.set(p.t * 9, p.t * 7, 0); } });
-  drawWater(dt);
+  drawWater(dt); drawPaint();
   for (const b of beams) if (b.visible) { b.userData.t += dt; const u = 1 - b.userData.t / 0.15; if (u <= 0) b.visible = false; else { b.material.opacity = u; b.scale.x = b.scale.y = (0.008 + 0.014 * u) * b.userData.wide; } }
   for (const s of sparks) if (s.visible) { s.userData.t += dt; const u = s.userData.t / 0.28; if (u >= 1) s.visible = false; else { s.scale.setScalar(s.userData.size * (0.5 + u)); s.material.opacity = 1 - u; } }
 
@@ -493,12 +493,47 @@ function drawWater(dt) {
   }
 }
 
+/* paint trails: one pool of flat blobs, used again and again, so a painted room costs a single draw call */
+const PAINT = [0xff5d8f, 0xffc53d, 0x59ffd0, 0x7aa5ff, 0xb48cff, 0xff8a4a, 0x9be35a], BLOBS = 420;
+const paint = { mesh: null, next: 0, t: 0, was: new Map(), m: new THREE.Matrix4(), c: new THREE.Color() };
+function blob(x, y, z, nx, ny, nz, size, col) {
+  if (!paint.mesh) {
+    const g = new THREE.CircleGeometry(1, 14), p = g.attributes.position;
+    for (let i = 1; i < p.count; i++) { const k = 0.82 + 0.3 * Math.abs(Math.sin(((i - 1) % 14) * 2.3)); p.setXY(i, p.getX(i) * k, p.getY(i) * k); }   // a bit splashy
+    paint.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), BLOBS);
+    paint.mesh.setColorAt(0, paint.c); paint.mesh.count = 0;            // three.js sizes the color list by the count at this moment, so ask before zeroing it
+    paint.mesh.frustumCulled = false; world.add(paint.mesh);
+  }
+  const i = paint.next++ % BLOBS, up = 0.012 + (i % 40) * 0.0003;       // each a hair above the last, so they never flicker
+  paint.m.lookAt(tmp.set(nx, ny, nz), new THREE.Vector3(), new THREE.Vector3(ny ? 1 : 0, ny ? 0 : 1, 0)); paint.m.scale(tmp.set(size, size * (0.8 + (i % 5) * 0.08), 1)); paint.m.setPosition(x + nx * up, y + ny * up, z + nz * up);
+  paint.mesh.setMatrixAt(i, paint.m); paint.mesh.setColorAt(i, paint.c.setHex(col)); paint.mesh.count = Math.min(BLOBS, paint.next);
+  paint.mesh.instanceMatrix.needsUpdate = paint.mesh.instanceColor.needsUpdate = true;
+}
+// where a pulse landed: work out which way that surface faces, and splat it
+function splat(o) {
+  if (fun !== 'paint' || o.hit || o.far) return;
+  const top = TALL[cellAt(Math.floor(o.x), Math.floor(o.z))] || 0, ex = Math.abs(o.x - Math.round(o.x)), ez = Math.abs(o.z - Math.round(o.z));
+  const n = o.y < 0.04 ? [0, 1, 0] : o.y > ROOM_H - 0.04 ? [0, -1, 0] : top && Math.abs(o.y - top) < 0.03 && me.eye > top ? [0, 1, 0] : ex < ez ? [Math.sign(me.x - o.x) || 1, 0, 0] : [0, 0, Math.sign(me.z - o.z) || 1];
+  blob(o.x, o.y, o.z, ...n, 0.1 + (paint.next % 4) * 0.035, PAINT[(paint.next * 3) % PAINT.length]);
+}
+// everyone who walks leaves a trail in their own color
+function drawPaint() {
+  if (roundT < paint.t || fun !== 'paint') { paint.next = 0; paint.was.clear(); if (paint.mesh) paint.mesh.count = 0; }
+  paint.t = roundT; if (fun !== 'paint' || state !== 'play') return;
+  const drop = (id, o, col) => {
+    const q = paint.was.get(id); if (q && Math.hypot(o.x - q[0], o.z - q[1]) < 0.5) return;
+    paint.was.set(id, [o.x, o.z]); if (q) blob(o.x, 0.012, o.z, 0, 1, 0, 0.13, col);
+  };
+  if (!me.trip) drop('me', me, PAINT[2]);
+  bots.forEach((b, i) => { if (b.mood !== 'asleep' && b.mood !== 'hidden') drop(i, b, PAINT[(i * 2) % 7]); });
+}
+
 // a pulse just fired: show it leaving the gadget's lens
 function showPulse(o) {
   if (o.id === 'hose') showWater(o);
   else spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, LASER_LOOK[o.id][0]);
   if (o.first && o.id !== 'hose') kick = 1;
-  const look = LASER_LOOK[o.id];
+  splat(o); const look = LASER_LOOK[o.id];
   // the gadget is drawn with its own lens, so a wider view needs the beam to start farther out
   const b = beams[nextBeam++ % beams.length], hand = save.lefty ? -1 : 1, wide = Math.tan(cam.fov * RAD / 2) / Math.tan(59 * RAD / 2);
   tmp.set(hand * (inp.aim ? 0.09 : 0.24 * (0.5 + 0.5 * Math.min(1, W / H))), -0.2, -0.95); tmp.x *= wide; tmp.y *= wide; tmp.applyEuler(cam.rotation); b.position.set(me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z);

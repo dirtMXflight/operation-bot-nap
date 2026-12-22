@@ -8,6 +8,7 @@ let roundT = 0;                     // seconds on the clock this round
 const stats = { pulses: 0, hits: 0, tagged: 0 };
 const me = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0 };
 const bots = [], balls = [], fx = [];
+let fun = '';                         // the fun mode of this round, or '' for a normal one
 const PLAYER_R = 0.35, BOT_R = 0.42;
 const BOT_PARTS = [[0.35, 0.40], [0.75, 0.42], [1.12, 0.36]];            // body: height and size of each hit ball
 const BUTTON_Y = 1.52, BUTTON_R = 0.15;                                  // the power button on top: one hit and it sleeps
@@ -15,11 +16,11 @@ const BOT_EYE = 1.15;
 const emit = (kind, o) => fx.push(Object.assign({ kind }, o));           // sounds and sparks for parts 4 and 5 to show
 
 function resetRound() {
-  openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
-  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0 });
+  fun = funOpen(save.fun) ? save.fun : ''; openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
+  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0, run: RUN.full, running: false, puffed: false, still: 0, hop: 0, hopV: 0 });
   bots.length = balls.length = fx.length = 0; roundT = 0;
   Object.assign(stats, { pulses: 0, hits: 0, tagged: 0 });
-  inp.sneak = false; inp.used = { touch: false, mouse: false, keys: false };
+  inp.sneak = inp.run = false; inp.used = { touch: false, mouse: false, keys: false };
   aim.target = null; aim.keep = 0; resetMission(); resetGear(); resetRide();
   level.bots.filter(b => (b.from || 0) <= diff().rank).forEach(addBot);
 }
@@ -50,9 +51,11 @@ const assistNow = () => ASSIST[inp.aim ? 'aim' : inp.src];
 const coneNow = () => assistNow().cone * Math.min(1.25, save.assist / 100) * diff().circle * (gun().push ? 1.4 : 1) * RAD;                 // the hose is forgiving
 const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
+// tiny bots are half the size, and so is everything you can hit on them
+const botSize = () => fun === 'tiny' ? 0.5 : 1;
 // the part of a bot the agent can see right now: middle first, then head, then wheels
 function visibleSpot(b) {
-  for (const y of [0.8, 1.2, 0.35]) if (canSee(me.x, me.eye, me.z, b.x, y, b.z)) return [b.x, y, b.z];
+  const k = botSize(); for (const y of [0.8 * k, 1.2 * k, 0.35 * k]) if (canSee(me.x, me.eye, me.z, b.x, y, b.z)) return [b.x, y, b.z];
   return null;
 }
 function pickTarget(dt) {
@@ -101,16 +104,45 @@ function moveAgent(dt) {
   if (me.trip) { rideLink(dt); return; }
   me.low = inp.sneak || inTunnel(me.x, me.z, 0.55);                      // you always duck for a tunnel
   if (me.low && ride.on) hopOff();
-  const top = inp.aim ? 0 : ride.on ? RIDE_SPEED : me.low ? 1.9 : 4.2;
+  updateRun(dt);
+  const top = inp.aim ? 0 : ride.on ? RIDE_SPEED : me.low ? 1.9 : me.running ? RUN.speed : 4.2;
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), wx = (inp.mx * c - inp.mz * s) * top, wz = (-inp.mx * s - inp.mz * c) * top;
-  const k = ease(cellAt(Math.floor(me.x), Math.floor(me.z)) === 'I' ? 2.4 : ride.on ? 3.5 : 12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
+  const k = ease(cellAt(Math.floor(me.x), Math.floor(me.z)) === 'I' ? 2.4 : ride.on ? 3.5 : fun === 'moon' ? 5 : 12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
   me.x += me.vx * dt; me.z += me.vz * dt; slide(me, PLAYER_R, blocksAgent);
-  me.eye += ((me.low ? 0.92 : ride.on ? 1.7 : 1.6) - me.eye) * ease(12, dt);
+  moonHop(dt); me.eye += ((me.low ? 0.92 : ride.on ? 1.7 : 1.6) + me.hop - me.eye) * ease(12, dt);
   const l = level.links && linkAt(Math.floor(me.x), Math.floor(me.z));
   if (l) { me.trip = { l, t: 0, x: me.x, z: me.z, there: false }; me.vx = me.vz = 0; inp.sneak = me.low = false; emit(l.kind, {}); return; }
-  // footsteps: running can be heard, sneaking can't
+  // footsteps: walking can be heard, running from farther away, and sneaking not at all
   const v = Math.hypot(me.vx, me.vz); me.step += v * dt;
-  if (me.step > 1.7) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : 3.5); } }
+  if (me.step > (me.running ? 2.1 : 1.7)) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : me.running ? RUN.loud : 3.5); } }
+}
+/* ---------- running: a burst of speed from a bar that empties, like the boost in Sky Spangled ----------
+   full   seconds of running in a full bar      rest   seconds to fill it again
+   again  how full it must be before you can run once it has run out */
+const RUN = { full: 3, rest: 7, again: 0.9, speed: 6.5, loud: 5 };
+function updateRun(dt) {
+  const moving = Math.hypot(inp.mx, inp.mz) > 0.2, can = inp.run && moving && !inp.aim && !ride.on && !me.puffed && !inTunnel(me.x, me.z, 0.55), was = me.running;
+  if (can && inp.sneak) inp.sneak = me.low = false;                      // running stands you up
+  me.running = can;
+  if (can) { me.run = Math.max(0, me.run - dt); if (!was) emit('dash', {}); if (!me.run) { me.puffed = true; me.running = false; runOff(); emit('puff', {}); } }
+  else { me.run = Math.min(RUN.full, me.run + dt * RUN.full / RUN.rest); if (me.puffed && me.run >= RUN.again) me.puffed = false; }
+  me.still = moving ? 0 : me.still + dt; if (T.run && T.runId === null && me.still > 0.8) runOff();   // a tapped Run ends when you stop
+}
+/* ---------- fun modes ----------
+   Each one opens when you beat the target time in one more mission, on any difficulty. They change how a round
+   looks and feels, so times from them are never saved. */
+const FUNS = {
+  paint: { name: 'Paint trails', need: 1, say: 'Your laser splats paint and everyone leaves a trail.' },
+  tiny: { name: 'Tiny bots', need: 2, say: 'Half-size bots. Good luck hitting them.' },
+  moon: { name: 'Moon bounce', need: 3, say: 'Low gravity. You bounce, and bots float off to sleep.' }
+};
+const beaten = () => Object.keys(LEVELS).filter(l => LEVELS[l].number && Object.keys(DIFFS).some(d => Object.values(save.best[l + (d === 'spy' ? '' : '.' + d)] || {}).some(t => t <= DIFFS[d].time))).length;
+const funOpen = id => !!id && Object.prototype.hasOwnProperty.call(FUNS, id) && beaten() >= FUNS[id].need;
+const MOON = { g: 1.62, v: 1.15 };                                       // the moon's real gravity, in meters per second per second
+function moonHop(dt) {
+  if (fun !== 'moon') return;
+  if (me.hop <= 0 && !me.low && !ride.on && Math.hypot(me.vx, me.vz) > 1.5) { me.hopV = MOON.v; emit('boing', {}); }
+  me.hopV -= MOON.g * dt; me.hop = Math.max(0, me.hop + me.hopV * dt); if (!me.hop) me.hopV = 0;
 }
 /* ---------- poles and ladders ----------
    A pole drops you through the floor and a ladder lifts you through the ceiling. Halfway you change places on the map. */
@@ -144,10 +176,10 @@ function noise(x, z, r) {
    fan   side angles of its rays, in degrees      reach  meters
    zoom  how far Aim zooms in, when it has its own scope */
 const LASERS = {
-  whisper: { name: 'Whisper', gap: 0.24, heat: 0.13, hit: 1, loud: 1, fan: [0], reach: 60 },
-  popcorn: { name: 'Popcorn', gap: 0.11, heat: 0.075, hit: 0.65, loud: 2, fan: [0], reach: 60 },
-  prism: { name: 'Prism', gap: 0.62, heat: 0.27, hit: 1, loud: 1.4, fan: [-9, -4.5, 0, 4.5, 9], reach: 9 },
-  stargazer: { name: 'Stargazer', gap: 0.95, heat: 0.4, hit: 3, loud: 1, fan: [0], reach: 60, zoom: 0.36 },
+  whisper: { name: 'Whisper', gap: 0.16, heat: 0.087, hit: 1, loud: 1, fan: [0], reach: 60 },
+  popcorn: { name: 'Popcorn', gap: 0.066, heat: 0.046, hit: 0.65, loud: 2, fan: [0], reach: 60 },
+  prism: { name: 'Prism', gap: 0.42, heat: 0.195, hit: 1, loud: 1.4, fan: [-9, -4.5, 0, 4.5, 9], reach: 9 },
+  stargazer: { name: 'Stargazer', gap: 0.64, heat: 0.285, hit: 3, loud: 1, fan: [0], reach: 60, zoom: 0.36 },
   hose: { name: 'Fire hose', gap: 0.08, heat: 0, hit: 0.15, loud: 0.6, fan: [0], reach: 9, push: 0.13 }   // only while you guard the fire engine
 };
 const COOL = 0.34, MICE = 2;
@@ -187,7 +219,7 @@ function shoot() {
   L.fan.forEach((a, i) => {                                             // each ray of the fan, turned sideways a little
     const c = Math.cos(a * RAD), s = Math.sin(a * RAD), e = [d[0] * c + d[2] * s, d[1], d[2] * c - d[0] * s];
     const wall = rayWorld(me.x, me.eye, me.z, e[0], e[1], e[2], L.reach), h = hitBot(e, wall), t = Math.min(wall, h.t);
-    emit('zap', { x: me.x + e[0] * t, y: me.eye + e[1] * t, z: me.z + e[2] * t, hit: !!h.b, id: gear.now, first: i === 0 });
+    emit('zap', { x: me.x + e[0] * t, y: me.eye + e[1] * t, z: me.z + e[2] * t, hit: !!h.b, id: gear.now, first: i === 0, far: t >= L.reach });
     if (h.b) { hit = true; zapBot(h.b, L.push ? false : h.button, L.hit); }
     if (L.push) {                                                       // water shoves bots back and washes static out of the air
       if (h.b) { h.b.x += e[0] * L.push; h.b.z += e[2] * L.push; slide(h.b, BOT_R); }
@@ -198,12 +230,12 @@ function shoot() {
   if (state === 'play') noise(me.x, me.z, diff().ears * L.loud);
 }
 function hitBot(d, max) {
-  let out = { b: null, t: Infinity, button: false };
+  let out = { b: null, t: Infinity, button: false }; const k = botSize();
   const wall = Math.min(max, rayWorld(me.x, me.eye, me.z, d[0], d[1], d[2], max));
   for (const b of bots) {
     if (b.mood === 'asleep') continue;
-    const tb = raySphere(me.x, me.eye, me.z, d, b.x, BUTTON_Y, b.z, BUTTON_R);
-    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(me.x, me.eye, me.z, d, b.x, y, b.z, r));
+    const tb = raySphere(me.x, me.eye, me.z, d, b.x, BUTTON_Y * k, b.z, BUTTON_R * k);
+    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(me.x, me.eye, me.z, d, b.x, y * k, b.z, r * k));
     const m = Math.min(t, tb);
     if (m < wall && m < out.t) out = { b, t: m, button: tb <= t };
   }
@@ -257,10 +289,10 @@ function walkTo(b, x, z, speed, dt) {
   return false;
 }
 function throwStatic(b) {
-  const D = diff(), v = D.speed, sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
-  const ahead = D.lead * Math.hypot(me.x - sx, me.z - sz) / v;           // harder bots throw where you are heading, so weave
-  const dx = me.x + me.vx * ahead - sx, dy = me.eye - 0.25 - 0.95, dz = me.z + me.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
-  balls.push({ x: sx, y: 0.95, z: sz, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, t: 0 }); emit('throw', { b });
+  const D = diff(), v = D.speed * (fun === 'moon' ? 0.75 : 1), sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
+  const from = 0.95 * botSize(), ahead = D.lead * Math.hypot(me.x - sx, me.z - sz) / v;           // harder bots throw where you are heading, so weave
+  const dx = me.x + me.vx * ahead - sx, dy = me.eye - 0.25 - from, dz = me.z + me.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
+  balls.push({ x: sx, y: from, z: sz, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, t: 0 }); emit('throw', { b });
 }
 function updateBot(b, dt) {
   b.flash = Math.max(0, b.flash - dt * 4); b.t += dt; b.age += dt;

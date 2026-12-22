@@ -38,7 +38,8 @@ body[data-card]:not([data-card=""]) :is(#hud,.tb,#stick){display:none!important}
 .bar i{display:block;height:9px;margin-top:3px;background:rgba(5,8,28,.65);border-radius:5px;overflow:hidden}
 .bar em{display:block;height:100%;transform-origin:0 50%;background:var(--mint)}
 #heatBox em{background:var(--lamp)}
-#energyBox.low em,#heatBox.hot em{background:var(--hot)}
+#runBox em{background:#8fc0ff}
+#energyBox.low em,#heatBox.hot em,#runBox.puffed em{background:var(--hot)}
 #sneakTag{display:inline-block;font-size:15px;padding:1px 9px;border-radius:9px;background:rgba(5,8,28,.65)}
 #tc{position:absolute;top:calc(10px + var(--st));left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;line-height:1.2}
 #tc b{display:block;font:400 21px/1.2 Anton,Impact,sans-serif;letter-spacing:.02em}
@@ -54,8 +55,12 @@ body.thumbs .tb{display:grid;place-items:center;border-radius:50%;border:2px sol
 #bFire{width:88px;height:88px;right:calc(22px + var(--sr));bottom:calc(34px + var(--sb));font-size:21px}
 #bAim{width:66px;height:66px;right:calc(124px + var(--sr));bottom:calc(24px + var(--sb))}
 #bSneak{width:66px;height:66px;right:calc(26px + var(--sr));bottom:calc(136px + var(--sb))}
+#bRun{width:66px;height:66px;right:calc(26px + var(--sr));bottom:calc(212px + var(--sb))}
+body.thumbs #bRun{background:linear-gradient(to top,rgba(110,170,255,.5) var(--left,100%),rgba(20,29,71,.5) 0)!important}
+body.thumbs #bRun.puffed{border-style:dashed;opacity:.7}
+body.thumbs #runBox{display:none}
 #bPause{width:48px;height:48px;right:calc(14px + var(--sr));top:calc(10px + var(--st))}
-.lefty #bFire{right:auto;left:calc(22px + var(--sl))}.lefty #bAim{right:auto;left:calc(124px + var(--sl))}.lefty #bSneak{right:auto;left:calc(26px + var(--sl))}
+.lefty #bFire{right:auto;left:calc(22px + var(--sl))}.lefty #bAim{right:auto;left:calc(124px + var(--sl))}.lefty :is(#bSneak,#bRun){right:auto;left:calc(26px + var(--sl))}
 body.thumbs #stick.on{display:block;width:108px;height:108px;margin:-54px;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(20,29,71,.35);pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,255,255,.72)}
 
@@ -115,6 +120,10 @@ body.thumbs #bUse.ready{display:grid;width:auto;height:52px;padding:0 24px;borde
 .pick button{min-height:44px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:var(--deep);font-weight:700}
 .pick [aria-checked=true]{border-color:var(--mint);background:#1f5a68}
 #levelRow{margin-bottom:8px}
+#funBox{margin:0 0 16px}
+#funBox h2{font-size:17px;margin:0 0 6px;color:var(--lamp)}
+#funRow .locked{color:var(--soft);border-style:dashed;font-weight:500}
+#funSay{color:var(--soft);margin-top:6px!important}
 #diffSay{color:var(--soft);margin-top:6px!important}
 /* the briefing is a passed note on lined paper */
 [data-card=brief] .in{background:#fff7e2 repeating-linear-gradient(transparent 0 31px,#cfdcf2 31px 32px);color:#2a2140;border-radius:4px;padding:22px clamp(18px,5vw,40px);transform:rotate(-.6deg);box-shadow:0 14px 40px rgba(0,0,0,.45);max-width:560px}
@@ -176,6 +185,8 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
 @media (max-height:340px) and (min-width:560px){#online p.small{display:none}.pk select,#olShuffle{min-height:34px;padding:3px 8px}.sheet h2{font-size:22px}#olClaim{position:sticky;bottom:0;z-index:1}}
 /* the shortest screen we support: a phone held sideways in the Claude app */
 @media (max-height:340px) and (min-width:560px){[data-card=menu] :is(#kicker,#diffSay){display:none}[data-card=menu] h1{font-size:28px}#diffs{margin-top:4px}}
+/* phones on their side: Run sits beside Aim, clear of Pause */
+@media (max-height:480px){#bRun{right:calc(200px + var(--sr));bottom:calc(24px + var(--sb))}.lefty #bRun{right:auto;left:calc(200px + var(--sl))}}
 
 </style>
 </head>
@@ -188,6 +199,7 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
   <div id="tl">
     <div class="bar" id="energyBox"><span>Energy <b id="energyN">100</b></span><i><em id="energy"></em></i></div>
     <div class="bar" id="shieldBox" hidden><span>Shield vest</span><i><em id="shield"></em></i></div>
+    <div class="bar" id="runBox"><span id="runT">Run</span><i><em id="run"></em></i></div>
     <div class="bar" id="heatBox"><span id="heatT">Laser heat</span><i><em id="heat"></em></i></div>
     <div id="miceTag" hidden></div>
     <div id="sneakTag" hidden>Sneaking</div>
@@ -207,6 +219,7 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
 <button class="tb" id="bFire">Zap</button>
 <button class="tb" id="bAim">Aim</button>
 <button class="tb" id="bSneak">Sneak</button>
+<button class="tb" id="bRun">Run</button>
 
 <svg id="plane" viewBox="0 0 100 60" aria-hidden="true"><path d="M2 30 98 4 40 40z" fill="#fff7e2"/><path d="M40 40 98 4 52 56z" fill="#e4d6b2"/><path d="M40 40l3 16 9-10z" fill="#c4b48c"/></svg>
 
@@ -218,6 +231,7 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
     <div id="diffs"><div id="levelRow" class="pick" role="radiogroup" aria-label="Mission"></div><div id="diffRow" class="pick" role="radiogroup" aria-label="Difficulty"></div><p id="diffSay"></p></div>
     <div id="jobsBox"><h2>Your jobs</h2><ul id="jobsList" class="jobs"></ul></div>
     <div class="acts"><button id="start">Start</button><a id="moreGames" href="https://dirtmxflight.github.io/" data-tip="See all our games on Launch Pad">More games</a><button id="second" class="quiet">Start over</button><button id="home" class="quiet">Menu</button></div>
+    <div id="funBox"><h2 id="funT">Fun modes</h2><div id="funRow" class="pick" role="radiogroup" aria-labelledby="funT"></div><p id="funSay"></p></div>
     <p id="rOnline" hidden></p>
     <button id="lbWon" class="rbtn" type="button" hidden>See the leaderboard</button>
     <div id="updBanner" hidden>A newer version of the game is out. <button class="rbtn gold" id="updBtn" data-tip="Load the newest version of the game" type="button">Refresh</button></div>
@@ -234,12 +248,12 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
     <div id="results"></div>
     <div id="help">
       <div id="helpTouch">
-        <dl><dt>Left thumb</dt><dd id="hStick"></dd><dt>Right thumb</dt><dd>Drag to look around, flick to spin</dd><dt>Zap</dt><dd>Hold to fire. Drag it to look while you fire</dd><dt>Aim</dt><dd>Zoom in for careful shots. You stand still</dd><dt>Sneak</dt><dd>Quiet, and low enough to hide behind crates</dd><dt>Mouse</dt><dd>Sends a wind-up mouse to lure bots away</dd></dl>
+        <dl><dt>Left thumb</dt><dd id="hStick"></dd><dt>Right thumb</dt><dd>Drag to look around, flick to spin</dd><dt>Zap</dt><dd>Hold to fire. Drag it to look while you fire</dd><dt>Aim</dt><dd>Zoom in for careful shots. You stand still</dd><dt>Run</dt><dd>Tap for a burst of speed. It ends when the bar is empty or you stop</dd><dt>Sneak</dt><dd>Quiet, and low enough to hide behind crates</dd><dt>Mouse</dt><dd>Sends a wind-up mouse to lure bots away</dd></dl>
       </div>
       <div id="helpKeys">
         <section><h2>Mouse or trackpad</h2><dl><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Click or Space</dt><dd>Zap</dd><dt>Right-click or F</dt><dd>Hold to aim</dd></dl></section>
         <section><h2>Keyboard only</h2><dl><dt>Arrows</dt><dd>Walk and turn</dd><dt>A D</dt><dd>Sidestep</dd><dt>Space</dt><dd>Zap. Auto-aim does up and down</dd><dt>Hold F</dt><dd>Arrows move the aim</dd></dl></section>
-        <p>E uses things, Q or 1 to 4 switches lasers, G sends a wind-up mouse, C sneaks, hold Tab for your jobs, P pauses, R starts over, M turns sound on or off.</p>
+        <p>Hold Shift or X to run while the Run bar lasts. E uses things, Q or 1 to 4 switches lasers, G sends a wind-up mouse, C sneaks, hold Tab for your jobs, P pauses, R starts over, M turns sound on or off.</p>
       </div>
     </div>
     <details id="settings"><summary>Settings</summary>
@@ -249,6 +263,9 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
       <label>Look speed <output id="sLookN"></output><input id="sLook" type="range" min="40" max="250" step="10"></label>
       <label>View width <output id="sViewN"></output><input id="sView" type="range" min="-10" max="16" step="2"></label>
       <label class="chk"><input id="sAuto" type="checkbox"> Fire by itself when a bot is in the circle</label>
+      <label class="chk" id="tiltRow"><input id="sTilt" type="checkbox"> Tilt the screen to aim, while Aim is on</label>
+      <label id="tiltAmtRow">Tilt speed <output id="sTiltN"></output><input id="sTiltAmt" type="range" min="40" max="250" step="10"></label>
+      <p id="tiltSay" class="small" hidden></p>
       <label class="chk"><input id="sLefty" type="checkbox"> Left-handed</label>
       <label class="chk"><input id="sMute" type="checkbox"> Sound</label>
       <label class="chk"><input id="sMusic" type="checkbox"> Music</label>
@@ -340,8 +357,9 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
    Units are meters and radians. +x is right on the map, +z is down.
    A heading (yaw) of 0 looks up the map, toward -z; turning left is +.
    ====================================================================== */
-const GAME_VERSION = 'v3';
+const GAME_VERSION = 'v4';
 const CHANGELOG = [
+  ['v4', 'Run! Hold Shift or X, or tap Run, for a burst of speed. Your laser fires faster too. Beat the target times to open three fun modes: Paint trails, Tiny bots and Moon bounce. On a phone or tablet you can also tilt to aim.'],
   ['v3', 'Save the Fire Station! Slide down the poles, wake the robot fire pups in any order, then grab the hose and guard the fire engine. Watch out for hydrants that are not hydrants. Plus, More games is now a big button.'],
   ['v2', 'Save the Bike Shop! Stop the giant power wheel, hop on a dirt bike and beat the Rollers to the finish line. Plus the new Stargazer laser with a scope.'],
   ['v1', 'Online leaderboards! On the web version, pick an agent name made from fun words (your name from Sky Spangled or Dust Devil MX works too) and see who saves each shop fastest.'],
@@ -361,7 +379,7 @@ const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
 /* ---------- settings kept on this device ---------- */
 const SAVE_KEY = 'operationbotnap.v0';
-const DEFAULTS = { ctl: 'auto', assist: 100, look: 100, view: 0, diff: 'spy', level: 'toystore', stick: 'turn', autoFire: false, lefty: false, mute: false, music: true };
+const DEFAULTS = { fun: '', tilt: false, tiltAmt: 100, ctl: 'auto', assist: 100, look: 100, view: 0, diff: 'spy', level: 'toystore', stick: 'turn', autoFire: false, lefty: false, mute: false, music: true };
 const STARTER = 'Agent 1';          // holds the records until someone picks an online name
 /* agents: each player's own records, by agent name. cur: who is playing on this device now.
    save.best is a shortcut to the current agent's best times and is never stored by itself. */
@@ -389,7 +407,9 @@ try {
     if (['turn', 'slide'].includes(s.stick)) save.stick = s.stick;
     if (s.assist >= 0 && s.assist <= 150) save.assist = +s.assist;
     if (s.look >= 40 && s.look <= 250) save.look = +s.look;
-    for (const k of ['autoFire', 'lefty', 'mute']) save[k] = s[k] === true;
+    if (s.tiltAmt >= 40 && s.tiltAmt <= 250) save.tiltAmt = +s.tiltAmt;
+    if (['paint', 'tiny', 'moon'].includes(s.fun)) save.fun = s.fun;       // checked again before each round: it may not be unlocked
+    for (const k of ['autoFire', 'lefty', 'mute', 'tilt']) save[k] = s[k] === true;
     save.music = s.music !== false;
     if (s.agents && typeof s.agents === 'object') {
       const all = {};
@@ -433,9 +453,9 @@ const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // h
    ring    seconds in a Lookout's sight before it rings    helpers  most that can come
    circle  size of the auto-aim circle             time   seconds to beat, for the mission */
 const DIFFS = {
-  spy: { name: 'Spy', rank: 0, say: 'Quiet and clever. Bots are slow to notice you.', hurt: 12, react: 0.9, gap: 1.9, speed: 6.5, lead: 0, notice: 1, range: 13, ears: 6, tough: 0, ring: 2.5, helpers: 2, circle: 1, time: 180 },
+  spy: { name: 'Spy', rank: 0, say: 'Quiet and clever. Bots are slow to notice you.', hurt: 10, react: 0.9, gap: 1.9, speed: 6.5, lead: 0, notice: 1, range: 13, ears: 6, tough: 0, ring: 2.5, helpers: 2, circle: 1, time: 180 },
   soldier: { name: 'Soldier', rank: 1, say: 'Sharper bots, one more of them, and an extra job.', hurt: 12, react: 0.75, gap: 1.6, speed: 7.5, lead: 0.4, notice: 1.4, range: 14, ears: 8, tough: 1, ring: 1.8, helpers: 3, circle: 0.85, time: 150 },
-  special: { name: 'Special Forces', rank: 2, say: 'Fast, tough bots. Never let the bell finish ringing.', hurt: 16, react: 0.5, gap: 1.2, speed: 9, lead: 0.8, notice: 1.9, range: 15, ears: 9, tough: 1, ring: 1.5, helpers: 4, circle: 0.67, time: 120 }
+  special: { name: 'Special Forces', rank: 2, say: 'Fast, tough bots. Never let the bell finish ringing.', hurt: 16, react: 0.5, gap: 1.2, speed: 9, lead: 0.8, notice: 1.9, range: 15, ears: 9, tough: 2, ring: 1.5, helpers: 4, circle: 0.67, time: 120 }
 };
 const diff = () => DIFFS[save.diff];
 
@@ -933,11 +953,11 @@ const inp = {
   mx: 0, mz: 0,                     // move: right and forward, -1 to 1
   lookX: 0, lookY: 0,               // look since the last update, in radians (right and up are +)
   fire: false, tap: 0,              // held, and single pulses waiting to go
-  aim: false, sneak: false, use: 0, swap: 0, mouse: 0   // use, swap laser and wind-up mouse: one press each
+  aim: false, run: false, sneak: false, use: 0, swap: 0, mouse: 0   // use, swap laser and wind-up mouse: one press each
 };
 const keys = new Set();
 const mouse = { fire: false, aim: false, drag: false, moved: 0, everLocked: false, noLock: false };
-const T = { stick: null, look: null, fire: null, aimId: null, aimT: 0, aim: false, sx: 0, sy: 0, mx: 0, mz: 0 };
+const T = { stick: null, look: null, fire: null, aimId: null, aimT: 0, aim: false, runId: null, runT: 0, run: false, sx: 0, sy: 0, mx: 0, mz: 0 };
 let turnV = 0, pitchV = 0;          // how fast the arrow keys or the stick are turning the view, eased so it never jerks
 
 const prefersTouch = () => {
@@ -954,7 +974,7 @@ function setTouchUi(on) {
 function applyCtl() { setTouchUi(save.ctl === 'touch' || (save.ctl === 'auto' && prefersTouch())); document.body.classList.toggle('lefty', save.lefty); }
 
 /* ---------- keyboard ---------- */
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'KeyQ', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Tab']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'KeyQ', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Tab', 'ShiftLeft', 'ShiftRight', 'KeyX']);
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;                       // leave browser shortcuts alone
   if (state !== 'play') {
@@ -1039,7 +1059,7 @@ addEventListener('contextmenu', e => { if (e.target === glass || (e.target.close
 /* ---------- touch ---------- */
 const STICK_R = 54;                 // how far the thumb slides for full speed, in screen pixels
 function touchReset() {
-  T.stick = T.look = T.fire = T.aimId = null; T.mx = T.mz = 0; T.aim = false;
+  T.stick = T.look = T.fire = T.aimId = T.runId = null; T.mx = T.mz = 0; T.aim = T.run = false;
   $('stick').classList.remove('on'); document.querySelectorAll('.tb').forEach(b => b.classList.remove('on'));
 }
 function lookDrag(l, e) {
@@ -1094,6 +1114,11 @@ let aimWas = false;
 thumbButton('bAim', (e, b) => { if (T.aimId) return; T.aimId = newLook(e); T.aimT = e.timeStamp; aimWas = T.aim; T.aim = true; b.classList.add('on'); },
   e => { if (T.aimId && e.pointerId === T.aimId.id) lookDrag(T.aimId, e); },
   (e, b) => { if (!T.aimId || e.pointerId !== T.aimId.id) return; T.aimId = null; if (e.timeStamp - T.aimT > 300 || aimWas) T.aim = false; b.classList.toggle('on', T.aim); });
+// Run works the same way: tap it and it stays on until the bar is empty or you stop, or hold it
+let runWas = false;
+const runOff = () => { T.run = false; $('bRun').classList.remove('on'); };
+thumbButton('bRun', (e, b) => { if (T.runId !== null) return; T.runId = e.pointerId; T.runT = e.timeStamp; runWas = T.run; T.run = true; b.classList.add('on'); }, null,
+  e => { if (e.pointerId !== T.runId) return; T.runId = null; if (e.timeStamp - T.runT > 300 || runWas) runOff(); });
 thumbButton('bUse', () => { inp.use = 1; });
 thumbButton('bSwap', () => { inp.swap = 1; });
 thumbButton('bMouse', () => { inp.mouse = 1; });
@@ -1102,16 +1127,50 @@ thumbButton('bSneak', () => { inp.sneak = !inp.sneak; });
 for (const ev of ['touchstart', 'touchmove']) document.addEventListener(ev, e => { if (state === 'play' && e.cancelable) e.preventDefault(); }, { passive: false });
 for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault());
 
+/* ---------- tilt to aim (off until someone turns it on) ----------
+   Only while Aim is on: tip or turn the phone and the crosshair follows, for the last small correction.
+   It works from how the phone turned since the last reading, so there is nothing to calibrate. */
+const tilt = { last: null, seen: false, say: '' };
+const tiltable = () => typeof DeviceOrientationEvent !== 'undefined' && touchOn;
+// the phone's rotation as a 3x3 grid, from the angles browsers report (turned about z, then x, then y)
+function tiltGrid(a, b, g) {
+  const A = Math.sin(a * RAD), a_ = Math.cos(a * RAD), B = Math.sin(b * RAD), b_ = Math.cos(b * RAD), G = Math.sin(g * RAD), g_ = Math.cos(g * RAD);
+  return [a_ * g_ - A * B * G, -A * b_, a_ * G + A * B * g_, A * g_ + a_ * B * G, a_ * b_, A * G - a_ * B * g_, -b_ * G, B, b_ * g_];
+}
+function onTilt(e) {
+  if (e.alpha === null || e.beta === null || e.gamma === null) return;
+  tilt.seen = true; const m = tiltGrid(e.alpha, e.beta, e.gamma), q = tilt.last; tilt.last = m;
+  if (!q || !save.tilt || !inp.aim || state !== 'play') return;
+  // the small turn since last time, about the phone's own x and y sides
+  const D = (r, c) => q[r] * m[c] + q[r + 3] * m[c + 3] + q[r + 6] * m[c + 6];
+  const wx = (D(2, 1) - D(1, 2)) / 2, wy = (D(0, 2) - D(2, 0)) / 2;
+  if (Math.hypot(wx, wy) > 0.35) return;                                 // a jump, not a hand
+  // then about the sides of the picture, whichever way the phone is held
+  const turn = (screen.orientation ? screen.orientation.angle : window.orientation || 0) * RAD, c = Math.cos(turn), s = Math.sin(turn), k = save.tiltAmt / 100;
+  inp.lookY += (wx * c - wy * s) * k; inp.lookX -= (wx * s + wy * c) * k;
+}
+addEventListener('deviceorientation', onTilt);
+// iPhones and iPads ask first, and only right after a tap
+async function askTilt() {
+  tilt.say = '';
+  if (save.tilt && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+    let ok = false; try { ok = await DeviceOrientationEvent.requestPermission() === 'granted'; } catch (_) {}
+    if (!ok) { save.tilt = false; writeSave(); tilt.say = 'This device said no to motion, so tilt stays off.'; }
+  }
+  return save.tilt;
+}
+
 /* let go of everything when the game loses focus, or keys stay stuck down */
 function releaseAll() {
   keys.clear(); mouse.fire = mouse.aim = mouse.drag = false; touchReset();
-  inp.tap = inp.use = inp.swap = inp.mouse = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0;
+  inp.tap = inp.use = inp.swap = inp.mouse = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0; inp.run = false;
 }
 
 // read every device once per update
 function readInput(dt) {
   const k = c => keys.has(c) ? 1 : 0;
   inp.aim = !!(k('KeyF') || mouse.aim || T.aim);
+  inp.run = !!(k('ShiftLeft') || k('ShiftRight') || k('KeyX') || T.run);   // X too: tapping Shift five times on Windows opens Sticky Keys
   inp.fire = !!(k('Space') || mouse.fire || T.fire);
   const arrowsAim = inp.aim && inp.src === 'keys';                       // in aim mode the arrows move the crosshair
   let mx = k('KeyD') - k('KeyA'), mz = Math.max(k('KeyW'), arrowsAim ? 0 : k('ArrowUp')) - Math.max(k('KeyS'), arrowsAim ? 0 : k('ArrowDown'));
@@ -1152,6 +1211,7 @@ let roundT = 0;                     // seconds on the clock this round
 const stats = { pulses: 0, hits: 0, tagged: 0 };
 const me = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0 };
 const bots = [], balls = [], fx = [];
+let fun = '';                         // the fun mode of this round, or '' for a normal one
 const PLAYER_R = 0.35, BOT_R = 0.42;
 const BOT_PARTS = [[0.35, 0.40], [0.75, 0.42], [1.12, 0.36]];            // body: height and size of each hit ball
 const BUTTON_Y = 1.52, BUTTON_R = 0.15;                                  // the power button on top: one hit and it sleeps
@@ -1159,11 +1219,11 @@ const BOT_EYE = 1.15;
 const emit = (kind, o) => fx.push(Object.assign({ kind }, o));           // sounds and sparks for parts 4 and 5 to show
 
 function resetRound() {
-  openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
-  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0 });
+  fun = funOpen(save.fun) ? save.fun : ''; openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
+  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0, run: RUN.full, running: false, puffed: false, still: 0, hop: 0, hopV: 0 });
   bots.length = balls.length = fx.length = 0; roundT = 0;
   Object.assign(stats, { pulses: 0, hits: 0, tagged: 0 });
-  inp.sneak = false; inp.used = { touch: false, mouse: false, keys: false };
+  inp.sneak = inp.run = false; inp.used = { touch: false, mouse: false, keys: false };
   aim.target = null; aim.keep = 0; resetMission(); resetGear(); resetRide();
   level.bots.filter(b => (b.from || 0) <= diff().rank).forEach(addBot);
 }
@@ -1194,9 +1254,11 @@ const assistNow = () => ASSIST[inp.aim ? 'aim' : inp.src];
 const coneNow = () => assistNow().cone * Math.min(1.25, save.assist / 100) * diff().circle * (gun().push ? 1.4 : 1) * RAD;                 // the hose is forgiving
 const lookDir = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 
+// tiny bots are half the size, and so is everything you can hit on them
+const botSize = () => fun === 'tiny' ? 0.5 : 1;
 // the part of a bot the agent can see right now: middle first, then head, then wheels
 function visibleSpot(b) {
-  for (const y of [0.8, 1.2, 0.35]) if (canSee(me.x, me.eye, me.z, b.x, y, b.z)) return [b.x, y, b.z];
+  const k = botSize(); for (const y of [0.8 * k, 1.2 * k, 0.35 * k]) if (canSee(me.x, me.eye, me.z, b.x, y, b.z)) return [b.x, y, b.z];
   return null;
 }
 function pickTarget(dt) {
@@ -1245,16 +1307,45 @@ function moveAgent(dt) {
   if (me.trip) { rideLink(dt); return; }
   me.low = inp.sneak || inTunnel(me.x, me.z, 0.55);                      // you always duck for a tunnel
   if (me.low && ride.on) hopOff();
-  const top = inp.aim ? 0 : ride.on ? RIDE_SPEED : me.low ? 1.9 : 4.2;
+  updateRun(dt);
+  const top = inp.aim ? 0 : ride.on ? RIDE_SPEED : me.low ? 1.9 : me.running ? RUN.speed : 4.2;
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), wx = (inp.mx * c - inp.mz * s) * top, wz = (-inp.mx * s - inp.mz * c) * top;
-  const k = ease(cellAt(Math.floor(me.x), Math.floor(me.z)) === 'I' ? 2.4 : ride.on ? 3.5 : 12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
+  const k = ease(cellAt(Math.floor(me.x), Math.floor(me.z)) === 'I' ? 2.4 : ride.on ? 3.5 : fun === 'moon' ? 5 : 12, dt); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k;
   me.x += me.vx * dt; me.z += me.vz * dt; slide(me, PLAYER_R, blocksAgent);
-  me.eye += ((me.low ? 0.92 : ride.on ? 1.7 : 1.6) - me.eye) * ease(12, dt);
+  moonHop(dt); me.eye += ((me.low ? 0.92 : ride.on ? 1.7 : 1.6) + me.hop - me.eye) * ease(12, dt);
   const l = level.links && linkAt(Math.floor(me.x), Math.floor(me.z));
   if (l) { me.trip = { l, t: 0, x: me.x, z: me.z, there: false }; me.vx = me.vz = 0; inp.sneak = me.low = false; emit(l.kind, {}); return; }
-  // footsteps: running can be heard, sneaking can't
+  // footsteps: walking can be heard, running from farther away, and sneaking not at all
   const v = Math.hypot(me.vx, me.vz); me.step += v * dt;
-  if (me.step > 1.7) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : 3.5); } }
+  if (me.step > (me.running ? 2.1 : 1.7)) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : me.running ? RUN.loud : 3.5); } }
+}
+/* ---------- running: a burst of speed from a bar that empties, like the boost in Sky Spangled ----------
+   full   seconds of running in a full bar      rest   seconds to fill it again
+   again  how full it must be before you can run once it has run out */
+const RUN = { full: 3, rest: 7, again: 0.9, speed: 6.5, loud: 5 };
+function updateRun(dt) {
+  const moving = Math.hypot(inp.mx, inp.mz) > 0.2, can = inp.run && moving && !inp.aim && !ride.on && !me.puffed && !inTunnel(me.x, me.z, 0.55), was = me.running;
+  if (can && inp.sneak) inp.sneak = me.low = false;                      // running stands you up
+  me.running = can;
+  if (can) { me.run = Math.max(0, me.run - dt); if (!was) emit('dash', {}); if (!me.run) { me.puffed = true; me.running = false; runOff(); emit('puff', {}); } }
+  else { me.run = Math.min(RUN.full, me.run + dt * RUN.full / RUN.rest); if (me.puffed && me.run >= RUN.again) me.puffed = false; }
+  me.still = moving ? 0 : me.still + dt; if (T.run && T.runId === null && me.still > 0.8) runOff();   // a tapped Run ends when you stop
+}
+/* ---------- fun modes ----------
+   Each one opens when you beat the target time in one more mission, on any difficulty. They change how a round
+   looks and feels, so times from them are never saved. */
+const FUNS = {
+  paint: { name: 'Paint trails', need: 1, say: 'Your laser splats paint and everyone leaves a trail.' },
+  tiny: { name: 'Tiny bots', need: 2, say: 'Half-size bots. Good luck hitting them.' },
+  moon: { name: 'Moon bounce', need: 3, say: 'Low gravity. You bounce, and bots float off to sleep.' }
+};
+const beaten = () => Object.keys(LEVELS).filter(l => LEVELS[l].number && Object.keys(DIFFS).some(d => Object.values(save.best[l + (d === 'spy' ? '' : '.' + d)] || {}).some(t => t <= DIFFS[d].time))).length;
+const funOpen = id => !!id && Object.prototype.hasOwnProperty.call(FUNS, id) && beaten() >= FUNS[id].need;
+const MOON = { g: 1.62, v: 1.15 };                                       // the moon's real gravity, in meters per second per second
+function moonHop(dt) {
+  if (fun !== 'moon') return;
+  if (me.hop <= 0 && !me.low && !ride.on && Math.hypot(me.vx, me.vz) > 1.5) { me.hopV = MOON.v; emit('boing', {}); }
+  me.hopV -= MOON.g * dt; me.hop = Math.max(0, me.hop + me.hopV * dt); if (!me.hop) me.hopV = 0;
 }
 /* ---------- poles and ladders ----------
    A pole drops you through the floor and a ladder lifts you through the ceiling. Halfway you change places on the map. */
@@ -1288,10 +1379,10 @@ function noise(x, z, r) {
    fan   side angles of its rays, in degrees      reach  meters
    zoom  how far Aim zooms in, when it has its own scope */
 const LASERS = {
-  whisper: { name: 'Whisper', gap: 0.24, heat: 0.13, hit: 1, loud: 1, fan: [0], reach: 60 },
-  popcorn: { name: 'Popcorn', gap: 0.11, heat: 0.075, hit: 0.65, loud: 2, fan: [0], reach: 60 },
-  prism: { name: 'Prism', gap: 0.62, heat: 0.27, hit: 1, loud: 1.4, fan: [-9, -4.5, 0, 4.5, 9], reach: 9 },
-  stargazer: { name: 'Stargazer', gap: 0.95, heat: 0.4, hit: 3, loud: 1, fan: [0], reach: 60, zoom: 0.36 },
+  whisper: { name: 'Whisper', gap: 0.16, heat: 0.087, hit: 1, loud: 1, fan: [0], reach: 60 },
+  popcorn: { name: 'Popcorn', gap: 0.066, heat: 0.046, hit: 0.65, loud: 2, fan: [0], reach: 60 },
+  prism: { name: 'Prism', gap: 0.42, heat: 0.195, hit: 1, loud: 1.4, fan: [-9, -4.5, 0, 4.5, 9], reach: 9 },
+  stargazer: { name: 'Stargazer', gap: 0.64, heat: 0.285, hit: 3, loud: 1, fan: [0], reach: 60, zoom: 0.36 },
   hose: { name: 'Fire hose', gap: 0.08, heat: 0, hit: 0.15, loud: 0.6, fan: [0], reach: 9, push: 0.13 }   // only while you guard the fire engine
 };
 const COOL = 0.34, MICE = 2;
@@ -1331,7 +1422,7 @@ function shoot() {
   L.fan.forEach((a, i) => {                                             // each ray of the fan, turned sideways a little
     const c = Math.cos(a * RAD), s = Math.sin(a * RAD), e = [d[0] * c + d[2] * s, d[1], d[2] * c - d[0] * s];
     const wall = rayWorld(me.x, me.eye, me.z, e[0], e[1], e[2], L.reach), h = hitBot(e, wall), t = Math.min(wall, h.t);
-    emit('zap', { x: me.x + e[0] * t, y: me.eye + e[1] * t, z: me.z + e[2] * t, hit: !!h.b, id: gear.now, first: i === 0 });
+    emit('zap', { x: me.x + e[0] * t, y: me.eye + e[1] * t, z: me.z + e[2] * t, hit: !!h.b, id: gear.now, first: i === 0, far: t >= L.reach });
     if (h.b) { hit = true; zapBot(h.b, L.push ? false : h.button, L.hit); }
     if (L.push) {                                                       // water shoves bots back and washes static out of the air
       if (h.b) { h.b.x += e[0] * L.push; h.b.z += e[2] * L.push; slide(h.b, BOT_R); }
@@ -1342,12 +1433,12 @@ function shoot() {
   if (state === 'play') noise(me.x, me.z, diff().ears * L.loud);
 }
 function hitBot(d, max) {
-  let out = { b: null, t: Infinity, button: false };
+  let out = { b: null, t: Infinity, button: false }; const k = botSize();
   const wall = Math.min(max, rayWorld(me.x, me.eye, me.z, d[0], d[1], d[2], max));
   for (const b of bots) {
     if (b.mood === 'asleep') continue;
-    const tb = raySphere(me.x, me.eye, me.z, d, b.x, BUTTON_Y, b.z, BUTTON_R);
-    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(me.x, me.eye, me.z, d, b.x, y, b.z, r));
+    const tb = raySphere(me.x, me.eye, me.z, d, b.x, BUTTON_Y * k, b.z, BUTTON_R * k);
+    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(me.x, me.eye, me.z, d, b.x, y * k, b.z, r * k));
     const m = Math.min(t, tb);
     if (m < wall && m < out.t) out = { b, t: m, button: tb <= t };
   }
@@ -1401,10 +1492,10 @@ function walkTo(b, x, z, speed, dt) {
   return false;
 }
 function throwStatic(b) {
-  const D = diff(), v = D.speed, sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
-  const ahead = D.lead * Math.hypot(me.x - sx, me.z - sz) / v;           // harder bots throw where you are heading, so weave
-  const dx = me.x + me.vx * ahead - sx, dy = me.eye - 0.25 - 0.95, dz = me.z + me.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
-  balls.push({ x: sx, y: 0.95, z: sz, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, t: 0 }); emit('throw', { b });
+  const D = diff(), v = D.speed * (fun === 'moon' ? 0.75 : 1), sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
+  const from = 0.95 * botSize(), ahead = D.lead * Math.hypot(me.x - sx, me.z - sz) / v;           // harder bots throw where you are heading, so weave
+  const dx = me.x + me.vx * ahead - sx, dy = me.eye - 0.25 - from, dz = me.z + me.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
+  balls.push({ x: sx, y: from, z: sz, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, t: 0 }); emit('throw', { b });
 }
 function updateBot(b, dt) {
   b.flash = Math.max(0, b.flash - dt * 4); b.t += dt; b.age += dt;
@@ -2066,7 +2157,7 @@ addEventListener('resize', resize);
 /* ---------- draw one frame ---------- */
 const tmp = new THREE.Vector3();
 function draw(dt) {
-  const zoom = inp.aim && state === 'play' ? gun().zoom || 0.6 : 1, f = fov * zoom;
+  const zoom = inp.aim && state === 'play' ? gun().zoom || 0.6 : 1, f = fov * zoom + (me.running && state === 'play' ? 5 : 0);   // running widens the view a touch
   cam.fov += (f - cam.fov) * ease(16, dt); cam.updateProjectionMatrix();
   rollOut(dt); cam.position.set(me.x, me.eye, me.z); cam.rotation.set(me.pitch, me.yaw, 0);
 
@@ -2075,7 +2166,7 @@ function draw(dt) {
   for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
   bots.forEach((b, i) => {
     const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
-    v.g.position.set(b.x, 0, b.z); v.g.visible = floorOf(b.z) === here; v.shade.visible = Math.hypot(b.x - me.x, b.z - me.z) < 13; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6)); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
+    v.g.position.set(b.x, asleep && fun === 'moon' ? Math.min(1.25, b.sleepT * 0.4) + Math.sin(b.sleepT * 1.3 + i) * 0.06 : 0, b.z); v.g.visible = floorOf(b.z) === here; v.shade.visible = Math.hypot(b.x - me.x, b.z - me.z) < 13; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6) * botSize()); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
     if (b.type === 'hydrant') {                                          // the costume pops up and off when it's found out
       const c = v.g.userData.costume, hid = b.mood === 'hidden'; c.userData.u = hid ? 0 : Math.min(1, (c.userData.u || 0) + dt * 2.5); const u = c.userData.u;
@@ -2090,7 +2181,7 @@ function draw(dt) {
     v.icon.position.set(0, 1.92 + (asleep ? Math.sin(b.sleepT * 1.6) * 0.07 : 0), 0);
   });
   ballView.forEach((m, i) => { const p = balls[i]; m.visible = !!p; if (p) { m.position.set(p.x, p.y, p.z); m.rotation.set(p.t * 9, p.t * 7, 0); } });
-  drawWater(dt);
+  drawWater(dt); drawPaint();
   for (const b of beams) if (b.visible) { b.userData.t += dt; const u = 1 - b.userData.t / 0.15; if (u <= 0) b.visible = false; else { b.material.opacity = u; b.scale.x = b.scale.y = (0.008 + 0.014 * u) * b.userData.wide; } }
   for (const s of sparks) if (s.visible) { s.userData.t += dt; const u = s.userData.t / 0.28; if (u >= 1) s.visible = false; else { s.scale.setScalar(s.userData.size * (0.5 + u)); s.material.opacity = 1 - u; } }
 
@@ -2127,12 +2218,47 @@ function drawWater(dt) {
   }
 }
 
+/* paint trails: one pool of flat blobs, used again and again, so a painted room costs a single draw call */
+const PAINT = [0xff5d8f, 0xffc53d, 0x59ffd0, 0x7aa5ff, 0xb48cff, 0xff8a4a, 0x9be35a], BLOBS = 420;
+const paint = { mesh: null, next: 0, t: 0, was: new Map(), m: new THREE.Matrix4(), c: new THREE.Color() };
+function blob(x, y, z, nx, ny, nz, size, col) {
+  if (!paint.mesh) {
+    const g = new THREE.CircleGeometry(1, 14), p = g.attributes.position;
+    for (let i = 1; i < p.count; i++) { const k = 0.82 + 0.3 * Math.abs(Math.sin(((i - 1) % 14) * 2.3)); p.setXY(i, p.getX(i) * k, p.getY(i) * k); }   // a bit splashy
+    paint.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), BLOBS);
+    paint.mesh.setColorAt(0, paint.c); paint.mesh.count = 0;            // three.js sizes the color list by the count at this moment, so ask before zeroing it
+    paint.mesh.frustumCulled = false; world.add(paint.mesh);
+  }
+  const i = paint.next++ % BLOBS, up = 0.012 + (i % 40) * 0.0003;       // each a hair above the last, so they never flicker
+  paint.m.lookAt(tmp.set(nx, ny, nz), new THREE.Vector3(), new THREE.Vector3(ny ? 1 : 0, ny ? 0 : 1, 0)); paint.m.scale(tmp.set(size, size * (0.8 + (i % 5) * 0.08), 1)); paint.m.setPosition(x + nx * up, y + ny * up, z + nz * up);
+  paint.mesh.setMatrixAt(i, paint.m); paint.mesh.setColorAt(i, paint.c.setHex(col)); paint.mesh.count = Math.min(BLOBS, paint.next);
+  paint.mesh.instanceMatrix.needsUpdate = paint.mesh.instanceColor.needsUpdate = true;
+}
+// where a pulse landed: work out which way that surface faces, and splat it
+function splat(o) {
+  if (fun !== 'paint' || o.hit || o.far) return;
+  const top = TALL[cellAt(Math.floor(o.x), Math.floor(o.z))] || 0, ex = Math.abs(o.x - Math.round(o.x)), ez = Math.abs(o.z - Math.round(o.z));
+  const n = o.y < 0.04 ? [0, 1, 0] : o.y > ROOM_H - 0.04 ? [0, -1, 0] : top && Math.abs(o.y - top) < 0.03 && me.eye > top ? [0, 1, 0] : ex < ez ? [Math.sign(me.x - o.x) || 1, 0, 0] : [0, 0, Math.sign(me.z - o.z) || 1];
+  blob(o.x, o.y, o.z, ...n, 0.1 + (paint.next % 4) * 0.035, PAINT[(paint.next * 3) % PAINT.length]);
+}
+// everyone who walks leaves a trail in their own color
+function drawPaint() {
+  if (roundT < paint.t || fun !== 'paint') { paint.next = 0; paint.was.clear(); if (paint.mesh) paint.mesh.count = 0; }
+  paint.t = roundT; if (fun !== 'paint' || state !== 'play') return;
+  const drop = (id, o, col) => {
+    const q = paint.was.get(id); if (q && Math.hypot(o.x - q[0], o.z - q[1]) < 0.5) return;
+    paint.was.set(id, [o.x, o.z]); if (q) blob(o.x, 0.012, o.z, 0, 1, 0, 0.13, col);
+  };
+  if (!me.trip) drop('me', me, PAINT[2]);
+  bots.forEach((b, i) => { if (b.mood !== 'asleep' && b.mood !== 'hidden') drop(i, b, PAINT[(i * 2) % 7]); });
+}
+
 // a pulse just fired: show it leaving the gadget's lens
 function showPulse(o) {
   if (o.id === 'hose') showWater(o);
   else spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, LASER_LOOK[o.id][0]);
   if (o.first && o.id !== 'hose') kick = 1;
-  const look = LASER_LOOK[o.id];
+  splat(o); const look = LASER_LOOK[o.id];
   // the gadget is drawn with its own lens, so a wider view needs the beam to start farther out
   const b = beams[nextBeam++ % beams.length], hand = save.lefty ? -1 : 1, wide = Math.tan(cam.fov * RAD / 2) / Math.tan(59 * RAD / 2);
   tmp.set(hand * (inp.aim ? 0.09 : 0.24 * (0.5 + 0.5 * Math.min(1, W / H))), -0.2, -0.95); tmp.x *= wide; tmp.y *= wide; tmp.applyEuler(cam.rotation); b.position.set(me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z);
@@ -2200,6 +2326,9 @@ Object.assign(SOUND, {
   hint: () => tone('sine', 740, 740, 0.12, 0.1),
   pole: () => tone('sine', 1100, 240, 0.8, 0.14),
   ladder: () => [0, 1, 2, 3].forEach(i => tone('triangle', 300 + i * 70, 280 + i * 70, 0.06, 0.16, i * 0.17)),
+  dash: () => { tone('sawtooth', 160, 420, 0.22, 0.06); tone('sine', 260, 620, 0.2, 0.14); },
+  puff: () => tone('sine', 380, 170, 0.35, 0.16),
+  boing: () => tone('sine', 190, 330, 0.22, 0.07),
   land: () => tone('sine', 120, 55, 0.14, 0.26),
   surprise: () => { tone('square', 300, 1200, 0.16, 0.12); tone('triangle', 1400, 900, 0.18, 0.18, 0.14); },
   bark: () => [0, 0.16].forEach(w => { tone('square', 480, 300, 0.09, 0.12, w); tone('triangle', 700, 380, 0.09, 0.2, w); }),
@@ -2240,6 +2369,10 @@ function hud(dt) {
   put('shield', Math.ceil(me.shield), v => { $('shield').style.transform = 'scaleX(' + v / 50 + ')'; $('shieldBox').hidden = !v; });
   put('energy', Math.ceil(me.energy), v => { $('energy').style.transform = 'scaleX(' + v / 100 + ')'; $('energyN').textContent = v; $('energyBox').classList.toggle('low', v <= 30); });
   put('heat', Math.round(me.heat * 50), v => { $('heat').style.transform = 'scaleX(' + v / 50 + ')'; });
+  put('run', Math.round(me.run / RUN.full * 50), v => { $('run').style.transform = 'scaleX(' + v / 50 + ')'; $('bRun').style.setProperty('--left', v * 2 + '%'); });   // the touch button is its own bar
+  put('puffed', me.puffed, v => { $('runBox').classList.toggle('puffed', v); $('bRun').classList.toggle('puffed', v); $('runT').textContent = v ? 'Catching your breath' : 'Run'; });
+  if (me.running) runTold = true;
+  if (!runTold && state === 'play' && level.jobs && roundT > 14 && toastT <= 0) { runTold = true; toast(touchOn ? 'Tap Run for a burst of speed' : 'Hold Shift or X to run'); }
   put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); });
   put('gun', me.hot ? 'Cooling down' : gun().name + (gear.now === 'hose' ? '' : ' laser'), v => { $('heatT').textContent = v; });
   put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v === 'Fire hose' ? 'Hose' : v; $('bSwap').classList.toggle('ready', !!v); });
@@ -2256,6 +2389,7 @@ function hud(dt) {
   put('hurt', hurtT > 0, v => { $('hurt').style.opacity = v ? 1 : 0; });
   if (hurtT > 0) { const a = wrapPi(Math.atan2(-(hurtFrom[0] - me.x), -(hurtFrom[1] - me.z)) - me.yaw); $('hurt').style.transform = 'rotate(' + (-a / RAD).toFixed(0) + 'deg)'; }
 }
+let runTold = false;                    // mention running once per visit, unless it's already been used
 /* the pointer under the clock: which way the next job is, following the halls and not the straight line */
 let guideT = 0, guideTo = null, listT = 0;
 function pointer(dt, job) {
@@ -2321,7 +2455,7 @@ function card(kind) {
   $('second').hidden = kind !== 'pause';
   $('home').hidden = kind === 'menu'; $('moreGames').hidden = kind !== 'menu';
   $('results').hidden = kind !== 'won' && kind !== 'out';
-  $('diffs').hidden = kind !== 'menu'; showDiffs();
+  $('diffs').hidden = $('funBox').hidden = kind !== 'menu'; showDiffs(); showFuns();
   $('jobsBox').hidden = !m || (kind !== 'brief' && kind !== 'pause'); if (m) jobList($('jobsList'));
   $('help').hidden = kind === 'won' || kind === 'out' || kind === 'brief'; $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
   $('settings').hidden = kind === 'brief'; $('news').hidden = $('foot2').hidden = $('onlineRow').hidden = kind !== 'menu';
@@ -2344,13 +2478,15 @@ function flyNote() { const p = $('plane'); p.classList.remove('go'); void p.offs
 function finishRound(won, why = '') {
   lostTo = why;
   state = won ? 'won' : 'out'; if (locked()) document.exitPointerLock(); emit(state, {});
-  const how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', slot = levelId + (save.diff === 'spy' ? '' : '.' + save.diff), bests = save.best[slot] || (save.best[slot] = {}), old = bests[how], best = won && !(old <= roundT);
+  const had = beaten(), how = inp.used.touch ? 'touch' : inp.used.mouse ? 'mouse' : 'keys', slot = levelId + (save.diff === 'spy' ? '' : '.' + save.diff), bests = save.best[slot] || (save.best[slot] = {}), old = bests[how], best = won && !fun && !(old <= roundT);   // fun modes never count
   if (best) { bests[how] = Math.round(roundT * 10) / 10; writeSave(); }
-  if (won && hooks.won) hooks.won({ level: levelId, diff: save.diff, t: Math.round(roundT * 1000), ctl: inp.used.touch ? 'touch' : 'keys' });
+  const opened = Object.values(FUNS).filter(f => f.need > had && f.need <= beaten()).map(f => f.name);
+  if (won && !fun && hooks.won) hooks.won({ level: levelId, diff: save.diff, t: Math.round(roundT * 1000), ctl: inp.used.touch ? 'touch' : 'keys' });
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
     ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
+    ...(fun ? [['Fun mode', FUNS[fun].name + ' (times don’t count)']] : []), ...(opened.length ? [['Fun mode unlocked', opened.join(', ')]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
     ['Frames per second', p ? p.avg + ' (slowest moments ' + p.low + ')' : 'too short to tell']];
@@ -2358,7 +2494,7 @@ function finishRound(won, why = '') {
   // a beat to enjoy it before the card covers the room
   const at = state; setTimeout(() => { if (state === at) { releaseAll(); card(at); } }, won ? level.outro || (level.jobs ? 1800 : 900) : 500);
 }
-$('start').addEventListener('click', e => mainButton(e.detail > 0));
+$('start').addEventListener('click', e => { if (save.tilt && touchOn) askTilt(); mainButton(e.detail > 0); });
 $('second').addEventListener('click', e => startRound(e.detail > 0));
 $('home').addEventListener('click', menu);
 $('tc').addEventListener('pointerdown', e => { if (state === 'play' && level.jobs) { e.preventDefault(); listT = listT > 0 ? 0 : 4; } });
@@ -2384,17 +2520,41 @@ function setDiff(id) { save.diff = id; writeSave(); if (state === 'menu') openLe
 // Left and Right on the menu step through them
 function stepDiff(by) { const all = Object.keys(DIFFS), i = clamp(all.indexOf(save.diff) + by, 0, all.length - 1); setDiff(all[i]); }
 
+/* ---------- fun modes ---------- */
+for (const id of ['', ...Object.keys(FUNS)]) {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.fun = id; b.setAttribute('role', 'radio');
+  b.addEventListener('click', () => { if (!id || funOpen(id)) { save.fun = id; writeSave(); if (state === 'menu') openLevel(levelId); showFuns(); } else showFuns(id); }); $('funRow').append(b);
+}
+// asked: a locked one somebody tapped, so the line below says how to open it
+function showFuns(asked) {
+  const now = funOpen(save.fun) ? save.fun : '', n = beaten(), next = asked || Object.keys(FUNS).find(id => !funOpen(id));
+  for (const b of $('funRow').children) {
+    const id = b.dataset.fun, on = id === now, open = !id || funOpen(id);
+    b.textContent = id ? FUNS[id].name + (open ? '' : ' (locked)') : 'Off'; b.classList.toggle('locked', !open); b.setAttribute('aria-checked', on);
+  }
+  const how = next && 'To open ' + FUNS[next].name + ', beat the target time in ' + FUNS[next].need + (FUNS[next].need > 1 ? ' different missions' : ' mission') + '. You have ' + n + '.';
+  $('funSay').textContent = asked ? how : now ? FUNS[now].say + ' Times don’t count.' : how || 'All open! Times don’t count while one is on.';
+}
+
 /* ---------- settings ---------- */
 function showSettings() {
   $('sCtl').value = save.ctl; $('sStick').value = save.stick; $('sAssist').value = save.assist; $('sLook').value = save.look; $('sView').value = save.view; $('sViewN').textContent = save.view > 0 ? 'Wider' : save.view < 0 ? 'Narrower' : 'Normal'; $('sAuto').checked = save.autoFire; $('sLefty').checked = save.lefty; $('sMute').checked = !save.mute; $('sMusic').checked = save.music;
   $('hStick').textContent = save.stick === 'turn' ? 'Push up to walk, left or right to turn' : 'Slide any way to move';
+  $('sTilt').checked = save.tilt; $('sTiltAmt').value = save.tiltAmt; $('sTiltN').textContent = save.tiltAmt + '%'; $('tiltRow').hidden = !tiltable(); $('tiltAmtRow').hidden = !tiltable() || !save.tilt; $('tiltSay').textContent = tilt.say; $('tiltSay').hidden = !tilt.say || !tiltable();
   $('sAssistN').textContent = save.assist ? save.assist + '%' : 'Off'; $('sLookN').textContent = save.look + '%';
 }
-for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sView', 'sAuto', 'sLefty', 'sMute', 'sMusic']) $(id).addEventListener('input', () => {
+for (const id of ['sCtl', 'sStick', 'sAssist', 'sLook', 'sView', 'sAuto', 'sLefty', 'sMute', 'sMusic', 'sTilt', 'sTiltAmt']) $(id).addEventListener('input', () => {
   save.ctl = $('sCtl').value; save.stick = $('sStick').value; save.assist = +$('sAssist').value; save.look = +$('sLook').value; save.view = +$('sView').value; save.autoFire = $('sAuto').checked; save.lefty = $('sLefty').checked; save.mute = !$('sMute').checked; save.music = $('sMusic').checked;
   if (out) out.gain.value = save.mute ? 0 : 0.5;
+  const wants = $('sTilt').checked && !save.tilt; save.tilt = $('sTilt').checked; save.tiltAmt = +$('sTiltAmt').value; if (wants) tryTilt(); else if (!save.tilt) tilt.say = '';
   writeSave(); applyCtl(); resize(); showSettings(); $('helpTouch').hidden = !touchOn; $('helpKeys').hidden = touchOn;
 });
+
+// just switched on: ask if the device wants asking, then say so if no readings come (the claude.ai copy can't get any)
+async function tryTilt() {
+  tilt.seen = false; if (!await askTilt()) { showSettings(); return; }
+  setTimeout(() => { if (save.tilt && !tilt.seen) { tilt.say = 'No tilt readings here. It works in the web version, on phones and tablets.'; showSettings(); } }, 1500);
+}
 
 /* ---------- speed: measure it, and lower sharpness before it feels slow ---------- */
 const perf = {
@@ -3594,7 +3754,7 @@ olStatusLine = function () {
   const el = $('olStatus'); el.textContent = el.textContent.replace('to race on the leaderboards', 'to put your times on the leaderboards');
 };
 
-$('riderSel').addEventListener('change', e => { save.cur = e.target.value; writeSave(); });
+$('riderSel').addEventListener('change', e => { save.cur = e.target.value; writeSave(); showFuns(); });
 
 /* ---------- Bot Nap's own security self-test checks (run by the moderator page) ---------- */
 async function bnSelfTest(x) {

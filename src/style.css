@@ -22,7 +22,8 @@ body[data-card]:not([data-card=""]) :is(#hud,.tb,#stick){display:none!important}
 .bar i{display:block;height:9px;margin-top:3px;background:rgba(5,8,28,.65);border-radius:5px;overflow:hidden}
 .bar em{display:block;height:100%;transform-origin:0 50%;background:var(--mint)}
 #heatBox em{background:var(--lamp)}
-#energyBox.low em,#heatBox.hot em{background:var(--hot)}
+#runBox em{background:#8fc0ff}
+#energyBox.low em,#heatBox.hot em,#runBox.puffed em{background:var(--hot)}
 #sneakTag{display:inline-block;font-size:15px;padding:1px 9px;border-radius:9px;background:rgba(5,8,28,.65)}
 #tc{position:absolute;top:calc(10px + var(--st));left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;line-height:1.2}
 #tc b{display:block;font:400 21px/1.2 Anton,Impact,sans-serif;letter-spacing:.02em}
@@ -38,8 +39,12 @@ body.thumbs .tb{display:grid;place-items:center;border-radius:50%;border:2px sol
 #bFire{width:88px;height:88px;right:calc(22px + var(--sr));bottom:calc(34px + var(--sb));font-size:21px}
 #bAim{width:66px;height:66px;right:calc(124px + var(--sr));bottom:calc(24px + var(--sb))}
 #bSneak{width:66px;height:66px;right:calc(26px + var(--sr));bottom:calc(136px + var(--sb))}
+#bRun{width:66px;height:66px;right:calc(26px + var(--sr));bottom:calc(212px + var(--sb))}
+body.thumbs #bRun{background:linear-gradient(to top,rgba(110,170,255,.5) var(--left,100%),rgba(20,29,71,.5) 0)!important}
+body.thumbs #bRun.puffed{border-style:dashed;opacity:.7}
+body.thumbs #runBox{display:none}
 #bPause{width:48px;height:48px;right:calc(14px + var(--sr));top:calc(10px + var(--st))}
-.lefty #bFire{right:auto;left:calc(22px + var(--sl))}.lefty #bAim{right:auto;left:calc(124px + var(--sl))}.lefty #bSneak{right:auto;left:calc(26px + var(--sl))}
+.lefty #bFire{right:auto;left:calc(22px + var(--sl))}.lefty #bAim{right:auto;left:calc(124px + var(--sl))}.lefty :is(#bSneak,#bRun){right:auto;left:calc(26px + var(--sl))}
 body.thumbs #stick.on{display:block;width:108px;height:108px;margin:-54px;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(20,29,71,.35);pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,255,255,.72)}
 
@@ -99,6 +104,10 @@ body.thumbs #bUse.ready{display:grid;width:auto;height:52px;padding:0 24px;borde
 .pick button{min-height:44px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:var(--deep);font-weight:700}
 .pick [aria-checked=true]{border-color:var(--mint);background:#1f5a68}
 #levelRow{margin-bottom:8px}
+#funBox{margin:0 0 16px}
+#funBox h2{font-size:17px;margin:0 0 6px;color:var(--lamp)}
+#funRow .locked{color:var(--soft);border-style:dashed;font-weight:500}
+#funSay{color:var(--soft);margin-top:6px!important}
 #diffSay{color:var(--soft);margin-top:6px!important}
 /* the briefing is a passed note on lined paper */
 [data-card=brief] .in{background:#fff7e2 repeating-linear-gradient(transparent 0 31px,#cfdcf2 31px 32px);color:#2a2140;border-radius:4px;padding:22px clamp(18px,5vw,40px);transform:rotate(-.6deg);box-shadow:0 14px 40px rgba(0,0,0,.45);max-width:560px}
@@ -160,3 +169,5 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
 @media (max-height:340px) and (min-width:560px){#online p.small{display:none}.pk select,#olShuffle{min-height:34px;padding:3px 8px}.sheet h2{font-size:22px}#olClaim{position:sticky;bottom:0;z-index:1}}
 /* the shortest screen we support: a phone held sideways in the Claude app */
 @media (max-height:340px) and (min-width:560px){[data-card=menu] :is(#kicker,#diffSay){display:none}[data-card=menu] h1{font-size:28px}#diffs{margin-top:4px}}
+/* phones on their side: Run sits beside Aim, clear of Pause */
+@media (max-height:480px){#bRun{right:calc(200px + var(--sr));bottom:calc(24px + var(--sb))}.lefty #bRun{right:auto;left:calc(200px + var(--sl))}}

@@ -6,6 +6,12 @@ A first-person spy laser-tag adventure for the dirtMXflight Arcade. Runaway bots
 
 **Four missions so far.** Save the Toy Store, Save the Ice Cream Shop, Save the Bike Shop and Save the Fire Station, each on Spy, Soldier and Special Forces, plus a small training room. Harder settings add jobs as well as sharper bots. Gear: four laser settings (Whisper, Popcorn, Prism, Stargazer), a wind-up mouse that lures bots, a shield vest, a dirt bike to ride in the Bike Shop, and a fire hose in the Fire Station. The web version has agent names and leaderboards, shared with Sky Spangled and Dust Devil MX.
 
+**Running.** Hold Shift or X (or tap Run on a touch screen) for up to 3 seconds of speed. The bar takes 7 seconds to refill, and bots hear running from farther away. The numbers are in `RUN` in `src/g3_play.js`.
+
+**Tilt to aim.** A setting on phones and tablets, off to start with. While Aim is on, turning the device moves the crosshair. iPhones and iPads ask permission first, and the claude.ai copy can't read motion at all.
+
+**Fun modes.** Paint trails, Tiny bots and Moon bounce open after beating the target time in one, two and three different missions. Fun rounds never save a time or reach a leaderboard.
+
 ## Build and test
 
 Clone [arcade-online](https://github.com/dirtMXflight/arcade-online) and [sky-spangled](https://github.com/dirtMXflight/sky-spangled) next to this repo first: the build reads the shared online layer, and the tests read the database rules.

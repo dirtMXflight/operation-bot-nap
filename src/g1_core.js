@@ -3,8 +3,9 @@
    Units are meters and radians. +x is right on the map, +z is down.
    A heading (yaw) of 0 looks up the map, toward -z; turning left is +.
    ====================================================================== */
-const GAME_VERSION = 'v3';
+const GAME_VERSION = 'v4';
 const CHANGELOG = [
+  ['v4', 'Run! Hold Shift or X, or tap Run, for a burst of speed. Your laser fires faster too. Beat the target times to open three fun modes: Paint trails, Tiny bots and Moon bounce. On a phone or tablet you can also tilt to aim.'],
   ['v3', 'Save the Fire Station! Slide down the poles, wake the robot fire pups in any order, then grab the hose and guard the fire engine. Watch out for hydrants that are not hydrants. Plus, More games is now a big button.'],
   ['v2', 'Save the Bike Shop! Stop the giant power wheel, hop on a dirt bike and beat the Rollers to the finish line. Plus the new Stargazer laser with a scope.'],
   ['v1', 'Online leaderboards! On the web version, pick an agent name made from fun words (your name from Sky Spangled or Dust Devil MX works too) and see who saves each shop fastest.'],
@@ -24,7 +25,7 @@ const ease = (k, dt) => 1 - Math.exp(-k * dt);
 
 /* ---------- settings kept on this device ---------- */
 const SAVE_KEY = 'operationbotnap.v0';
-const DEFAULTS = { ctl: 'auto', assist: 100, look: 100, view: 0, diff: 'spy', level: 'toystore', stick: 'turn', autoFire: false, lefty: false, mute: false, music: true };
+const DEFAULTS = { fun: '', tilt: false, tiltAmt: 100, ctl: 'auto', assist: 100, look: 100, view: 0, diff: 'spy', level: 'toystore', stick: 'turn', autoFire: false, lefty: false, mute: false, music: true };
 const STARTER = 'Agent 1';          // holds the records until someone picks an online name
 /* agents: each player's own records, by agent name. cur: who is playing on this device now.
    save.best is a shortcut to the current agent's best times and is never stored by itself. */
@@ -52,7 +53,9 @@ try {
     if (['turn', 'slide'].includes(s.stick)) save.stick = s.stick;
     if (s.assist >= 0 && s.assist <= 150) save.assist = +s.assist;
     if (s.look >= 40 && s.look <= 250) save.look = +s.look;
-    for (const k of ['autoFire', 'lefty', 'mute']) save[k] = s[k] === true;
+    if (s.tiltAmt >= 40 && s.tiltAmt <= 250) save.tiltAmt = +s.tiltAmt;
+    if (['paint', 'tiny', 'moon'].includes(s.fun)) save.fun = s.fun;       // checked again before each round: it may not be unlocked
+    for (const k of ['autoFire', 'lefty', 'mute', 'tilt']) save[k] = s[k] === true;
     save.music = s.music !== false;
     if (s.agents && typeof s.agents === 'object') {
       const all = {};

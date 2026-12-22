@@ -15,11 +15,11 @@ const inp = {
   mx: 0, mz: 0,                     // move: right and forward, -1 to 1
   lookX: 0, lookY: 0,               // look since the last update, in radians (right and up are +)
   fire: false, tap: 0,              // held, and single pulses waiting to go
-  aim: false, sneak: false, use: 0, swap: 0, mouse: 0   // use, swap laser and wind-up mouse: one press each
+  aim: false, run: false, sneak: false, use: 0, swap: 0, mouse: 0   // use, swap laser and wind-up mouse: one press each
 };
 const keys = new Set();
 const mouse = { fire: false, aim: false, drag: false, moved: 0, everLocked: false, noLock: false };
-const T = { stick: null, look: null, fire: null, aimId: null, aimT: 0, aim: false, sx: 0, sy: 0, mx: 0, mz: 0 };
+const T = { stick: null, look: null, fire: null, aimId: null, aimT: 0, aim: false, runId: null, runT: 0, run: false, sx: 0, sy: 0, mx: 0, mz: 0 };
 let turnV = 0, pitchV = 0;          // how fast the arrow keys or the stick are turning the view, eased so it never jerks
 
 const prefersTouch = () => {
@@ -36,7 +36,7 @@ function setTouchUi(on) {
 function applyCtl() { setTouchUi(save.ctl === 'touch' || (save.ctl === 'auto' && prefersTouch())); document.body.classList.toggle('lefty', save.lefty); }
 
 /* ---------- keyboard ---------- */
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'KeyQ', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Tab']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyC', 'KeyE', 'KeyQ', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Tab', 'ShiftLeft', 'ShiftRight', 'KeyX']);
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;                       // leave browser shortcuts alone
   if (state !== 'play') {
@@ -121,7 +121,7 @@ addEventListener('contextmenu', e => { if (e.target === glass || (e.target.close
 /* ---------- touch ---------- */
 const STICK_R = 54;                 // how far the thumb slides for full speed, in screen pixels
 function touchReset() {
-  T.stick = T.look = T.fire = T.aimId = null; T.mx = T.mz = 0; T.aim = false;
+  T.stick = T.look = T.fire = T.aimId = T.runId = null; T.mx = T.mz = 0; T.aim = T.run = false;
   $('stick').classList.remove('on'); document.querySelectorAll('.tb').forEach(b => b.classList.remove('on'));
 }
 function lookDrag(l, e) {
@@ -176,6 +176,11 @@ let aimWas = false;
 thumbButton('bAim', (e, b) => { if (T.aimId) return; T.aimId = newLook(e); T.aimT = e.timeStamp; aimWas = T.aim; T.aim = true; b.classList.add('on'); },
   e => { if (T.aimId && e.pointerId === T.aimId.id) lookDrag(T.aimId, e); },
   (e, b) => { if (!T.aimId || e.pointerId !== T.aimId.id) return; T.aimId = null; if (e.timeStamp - T.aimT > 300 || aimWas) T.aim = false; b.classList.toggle('on', T.aim); });
+// Run works the same way: tap it and it stays on until the bar is empty or you stop, or hold it
+let runWas = false;
+const runOff = () => { T.run = false; $('bRun').classList.remove('on'); };
+thumbButton('bRun', (e, b) => { if (T.runId !== null) return; T.runId = e.pointerId; T.runT = e.timeStamp; runWas = T.run; T.run = true; b.classList.add('on'); }, null,
+  e => { if (e.pointerId !== T.runId) return; T.runId = null; if (e.timeStamp - T.runT > 300 || runWas) runOff(); });
 thumbButton('bUse', () => { inp.use = 1; });
 thumbButton('bSwap', () => { inp.swap = 1; });
 thumbButton('bMouse', () => { inp.mouse = 1; });
@@ -184,16 +189,50 @@ thumbButton('bSneak', () => { inp.sneak = !inp.sneak; });
 for (const ev of ['touchstart', 'touchmove']) document.addEventListener(ev, e => { if (state === 'play' && e.cancelable) e.preventDefault(); }, { passive: false });
 for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault());
 
+/* ---------- tilt to aim (off until someone turns it on) ----------
+   Only while Aim is on: tip or turn the phone and the crosshair follows, for the last small correction.
+   It works from how the phone turned since the last reading, so there is nothing to calibrate. */
+const tilt = { last: null, seen: false, say: '' };
+const tiltable = () => typeof DeviceOrientationEvent !== 'undefined' && touchOn;
+// the phone's rotation as a 3x3 grid, from the angles browsers report (turned about z, then x, then y)
+function tiltGrid(a, b, g) {
+  const A = Math.sin(a * RAD), a_ = Math.cos(a * RAD), B = Math.sin(b * RAD), b_ = Math.cos(b * RAD), G = Math.sin(g * RAD), g_ = Math.cos(g * RAD);
+  return [a_ * g_ - A * B * G, -A * b_, a_ * G + A * B * g_, A * g_ + a_ * B * G, a_ * b_, A * G - a_ * B * g_, -b_ * G, B, b_ * g_];
+}
+function onTilt(e) {
+  if (e.alpha === null || e.beta === null || e.gamma === null) return;
+  tilt.seen = true; const m = tiltGrid(e.alpha, e.beta, e.gamma), q = tilt.last; tilt.last = m;
+  if (!q || !save.tilt || !inp.aim || state !== 'play') return;
+  // the small turn since last time, about the phone's own x and y sides
+  const D = (r, c) => q[r] * m[c] + q[r + 3] * m[c + 3] + q[r + 6] * m[c + 6];
+  const wx = (D(2, 1) - D(1, 2)) / 2, wy = (D(0, 2) - D(2, 0)) / 2;
+  if (Math.hypot(wx, wy) > 0.35) return;                                 // a jump, not a hand
+  // then about the sides of the picture, whichever way the phone is held
+  const turn = (screen.orientation ? screen.orientation.angle : window.orientation || 0) * RAD, c = Math.cos(turn), s = Math.sin(turn), k = save.tiltAmt / 100;
+  inp.lookY += (wx * c - wy * s) * k; inp.lookX -= (wx * s + wy * c) * k;
+}
+addEventListener('deviceorientation', onTilt);
+// iPhones and iPads ask first, and only right after a tap
+async function askTilt() {
+  tilt.say = '';
+  if (save.tilt && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+    let ok = false; try { ok = await DeviceOrientationEvent.requestPermission() === 'granted'; } catch (_) {}
+    if (!ok) { save.tilt = false; writeSave(); tilt.say = 'This device said no to motion, so tilt stays off.'; }
+  }
+  return save.tilt;
+}
+
 /* let go of everything when the game loses focus, or keys stay stuck down */
 function releaseAll() {
   keys.clear(); mouse.fire = mouse.aim = mouse.drag = false; touchReset();
-  inp.tap = inp.use = inp.swap = inp.mouse = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0;
+  inp.tap = inp.use = inp.swap = inp.mouse = 0; inp.lookX = inp.lookY = 0; turnV = pitchV = 0; inp.run = false;
 }
 
 // read every device once per update
 function readInput(dt) {
   const k = c => keys.has(c) ? 1 : 0;
   inp.aim = !!(k('KeyF') || mouse.aim || T.aim);
+  inp.run = !!(k('ShiftLeft') || k('ShiftRight') || k('KeyX') || T.run);   // X too: tapping Shift five times on Windows opens Sticky Keys
   inp.fire = !!(k('Space') || mouse.fire || T.fire);
   const arrowsAim = inp.aim && inp.src === 'keys';                       // in aim mode the arrows move the crosshair
   let mx = k('KeyD') - k('KeyA'), mz = Math.max(k('KeyW'), arrowsAim ? 0 : k('ArrowUp')) - Math.max(k('KeyS'), arrowsAim ? 0 : k('ArrowDown'));

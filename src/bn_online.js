@@ -55,7 +55,7 @@ olStatusLine = function () {
   const el = $('olStatus'); el.textContent = el.textContent.replace('to race on the leaderboards', 'to put your times on the leaderboards');
 };
 
-$('riderSel').addEventListener('change', e => { save.cur = e.target.value; writeSave(); });
+$('riderSel').addEventListener('change', e => { save.cur = e.target.value; writeSave(); showFuns(); });
 
 /* ---------- Bot Nap's own security self-test checks (run by the moderator page) ---------- */
 async function bnSelfTest(x) {
