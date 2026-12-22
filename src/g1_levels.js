@@ -28,7 +28,7 @@ const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // h
    ring    seconds in a Lookout's sight before it rings    helpers  most that can come
    circle  size of the auto-aim circle             time   seconds to beat, for the mission */
 const DIFFS = {
-  spy: { name: 'Spy', rank: 0, say: 'Quiet and clever. Bots are slow to notice you.', hurt: 10, react: 0.9, gap: 1.9, speed: 6.5, lead: 0, notice: 1, range: 13, ears: 6, tough: 0, ring: 2.5, helpers: 2, circle: 1, time: 180 },
+  spy: { name: 'Spy', rank: 0, say: 'Quiet and clever. Bots are slow to notice you.', hurt: 12, react: 0.9, gap: 1.9, speed: 6.5, lead: 0, notice: 1, range: 13, ears: 6, tough: 0, ring: 2.5, helpers: 2, circle: 1, time: 180 },
   soldier: { name: 'Soldier', rank: 1, say: 'Sharper bots, one more of them, and an extra job.', hurt: 12, react: 0.75, gap: 1.6, speed: 7.5, lead: 0.4, notice: 1.4, range: 14, ears: 8, tough: 1, ring: 1.8, helpers: 3, circle: 0.85, time: 150 },
   special: { name: 'Special Forces', rank: 2, say: 'Fast, tough bots. Never let the bell finish ringing.', hurt: 16, react: 0.5, gap: 1.2, speed: 9, lead: 0.8, notice: 1.9, range: 15, ears: 9, tough: 2, ring: 1.5, helpers: 4, circle: 0.67, time: 120 }
 };
