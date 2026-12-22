@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Checks for the feel test. Builds the game, then plays it in headless Chrome.
+
+    pip install playwright pillow
+    python3 tests/run.py [name ...]        names: rules aim keys touch mouse level levels gear mission shop phone shopphone layout speed
+
+The game clock is stepped by hand, so results don't depend on this computer's speed.
+"""
+import os, pathlib, subprocess, sys
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+URL = (ROOT / "dist" / "operation-bot-nap.html").as_uri()
+CHROME = os.environ.get("CHROME") or next((c for c in ("/usr/bin/google-chrome", "/opt/pw-browsers/chromium") if os.path.exists(c)), None)
+ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+results = []
+
+
+def check(name, ok, note=""):
+    results.append(bool(ok))
+    print(("PASS  " if ok else "FAIL  ") + name + (f"  [{note}]" if note != "" else ""), flush=True)
+
+
+# small helpers that live in the page: step the clock, park bots, face a point
+HELP = """
+window.run = (sec, fps = 60, each) => { for (let i = 0, n = Math.round(sec * fps); i < n && state === 'play'; i++) { if (each) each(i); step(1 / fps); } fx.length = 0; };
+window.fresh = id => { openLevel(id || 'training'); startRound(false); loopOn = false; };
+// clear stage: the agent stands mid-room looking up the map, and only the listed bots are awake
+window.park = list => { me.x = 10.5; me.z = 14.5; me.yaw = me.pitch = 0; bots.forEach((b, i) => { const p = list[i]; if (p) { b.x = p[0]; b.z = p[1]; b.loop = [[p[0], p[1]]]; b.type = 'lookout'; b.leg = 0; b.hp = 3; b.mood = 'patrol'; b.seen = 0; } else b.mood = 'asleep'; }); };
+window.face = (x, y, z) => { me.yaw = Math.atan2(-(x - me.x), -(z - me.z)); me.pitch = Math.atan2(y - me.eye, Math.hypot(x - me.x, z - me.z)); };
+window.offBy = (x, z) => Math.abs(wrapPi(Math.atan2(-(x - me.x), -(z - me.z)) - me.yaw)) / RAD;
+"""
+
+
+def open_page(browser, w=1366, h=768, touch=False, init="", **kw):
+    ctx = browser.new_context(viewport={"width": w, "height": h}, has_touch=touch, is_mobile=touch, **kw)
+    pg = ctx.new_page()
+    pg.errors, pg.net = [], []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" else None)
+    pg.on("request", lambda r: pg.net.append(r.url) if r.url.startswith("http") else None)
+    if init:
+        pg.add_init_script(init)
+    pg.goto(URL)
+    pg.wait_for_function("signTex !== null")
+    pg.evaluate("() => { loopOn = false; " + HELP + " }")
+    return pg
+
+
+def t_rules(b):
+    p = open_page(b)
+    check("opens offline with no errors", not p.errors and not p.net, p.errors or p.net or "")
+    pulses = p.evaluate("""() => [30, 60, 144].map(f => { fresh(); park([]); bots[0].mood = 'patrol'; bots[0].x = 17.5; bots[0].z = 8.5; me.x = me.z = 1.6;
+        keys.add('Space'); let hot = 0; run(7, f, () => { if (me.hot && !hot) hot = roundT; }); keys.clear(); return [stats.pulses, +hot.toFixed(1)]; })""")
+    check("laser rate and overheating match at 30, 60 and 144 fps", max(x[0] for x in pulses) - min(x[0] for x in pulses) <= 1 and all(3 < x[1] < 6 for x in pulses), pulses)
+    check("a cooled laser works again", p.evaluate("() => { fresh(); park([[17.5, 8.5]]); me.hot = true; me.heat = 1; run(2.5); const n = stats.pulses; inp.tap = 1; run(.1); return !me.hot && stats.pulses === n + 1; }"))
+    check("three body hits put a bot to sleep", p.evaluate("() => { fresh(); park([[10.5, 9.5], [17.5, 8.5]]); save.assist = 0; const n = []; for (let i = 0; i < 3; i++) { bots[0].x = 10.5; bots[0].z = 9.5; face(10.5, .75, 9.5); me.wait = 0; inp.tap = 1; run(.02); n.push(bots[0].mood); } save.assist = 100; return n[1] !== 'asleep' && n[2] === 'asleep'; }"))
+    check("one hit on the power button does it", p.evaluate("() => { fresh(); park([[10.5, 9.5], [17.5, 8.5]]); face(10.5, BUTTON_Y, 9.5); inp.tap = 1; run(.02); return bots[0].mood === 'asleep'; }"))
+    check("pulses stop at walls", p.evaluate("() => { fresh(); park([[17.5, 8.5]]); me.x = 10.5; me.z = 8.5; face(17.5, .8, 8.5); inp.tap = 1; run(.02); return stats.pulses === 1 && stats.hits === 0; }"))
+    hide = p.evaluate("""() => [false, true].map(s => { fresh(); park([[8.9, 8.5]]); bots[0].home = Math.PI; bots[0].yaw = Math.PI; me.x = 8.5; me.z = 13.6;
+        run(4, 60, () => { inp.sneak = s; bots[0].yaw = Math.PI; bots[0].home = Math.PI - Math.sin(roundT * .55) * 1.5; }); return bots[0].mood; })""")
+    check("sneaking behind a crate hides you, standing doesn't", hide[0] == "chase" and hide[1] == "patrol", hide)
+    walls = p.evaluate("""() => { fresh(); let bad = 0; for (let i = 0; i < 400; i++) { me.energy = 100; const k = ['KeyW','KeyA','KeyS','KeyD']; keys.clear(); keys.add(k[Math.random() * 4 | 0]); keys.add(k[Math.random() * 4 | 0]); me.yaw = Math.random() * 6; run(.4, 10);
+        for (const o of [me, ...bots]) if (solidAt(Math.floor(o.x), Math.floor(o.z)) || !isFinite(o.x + o.z)) bad++; } keys.clear(); return [bad, state]; }""")
+    check("nobody ends up inside a wall in 160 s of random running at 10 fps", walls == [0, "play"], walls)
+    out = p.evaluate("() => { fresh(); park([[10.5, 9.5]]); run(60, 60, () => { if (bots[0].mood === 'patrol') bots[0].home = Math.PI; }); return [state, stats.tagged, +roundT.toFixed(1)]; }")
+    check("standing still gets you tagged out, but not quickly", out[0] == "out" and out[2] > 12, out)
+    seen = p.evaluate("() => { fresh(); const a = bots.some(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)); run(3); return [a, bots.map(b => b.mood).join()]; }")
+    check("no bot can see the starting spot right away", seen == [False, "patrol,patrol,patrol"], seen)
+    q = open_page(b, init="localStorage.setItem('operationbotnap.v0', JSON.stringify({ look: 130, best: { keys: 12.3 } }))")
+    check("settings and best times from v0.2 carry over", q.evaluate("() => save.look === 130 && save.best.training.keys === 12.3 && JSON.stringify(save.best.toystore || {}) === '{}'"))
+    check("no errors while playing", not p.errors, p.errors or "")
+
+
+def t_aim(b):
+    p = open_page(b)
+    r = p.evaluate("""() => { fresh(); const o = {};
+      const pick = (src, off, aimOn) => { inp.src = src; inp.aim = !!aimOn; aim.target = null; aim.keep = 0; face(10.5, .8, 6.5); me.yaw += off * RAD; pickTarget(.016); return !!aim.target; };
+      park([[10.5, 6.5]]); o.wide = [pick('touch', 11), pick('keys', 13), pick('mouse', 11), pick('mouse', 3.5), pick('touch', 20), pick('touch', 8, true)]; inp.aim = false;
+      park([[10.5, 6.5], [12.3, 6.5]]); inp.src = 'touch'; aim.target = null; face(12.3, .8, 6.5); me.yaw += 3 * RAD; pickTarget(.016); o.nearest = bots.indexOf(aim.target);
+      park([[17.5, 8.5]]); me.x = 10.5; me.z = 8.5; face(17.5, .8, 8.5); pickTarget(.016); o.wall = aim.target;
+      const pull = (src, f, busy) => { fresh(); park([[10.5, 6.5]]); inp.src = src; face(10.5, .8, 6.5); me.yaw += 8 * RAD; const y = me.yaw; if (busy) keys.add('Space'); me.hot = true; me.heat = 1; for (let i = 0; i < f * .4; i++) { me.heat = 1; readInput(1 / f); pickTarget(1 / f); turnView(1 / f); } keys.clear(); return +(Math.abs(me.yaw - y) / RAD).toFixed(2); };
+      o.pull = [pull('touch', 30, 1), pull('touch', 60, 1), pull('touch', 120, 1)]; o.idle = pull('touch', 60, 0); o.mouse = pull('mouse', 60, 1);
+      const shot = src => { fresh(); park([[10.5, 6.5], [17.5, 8.5]]); inp.src = src; face(10.5, .8, 6.5); me.yaw += 7 * RAD; inp.tap = 1; run(.016); return stats.hits; };
+      o.shot = [shot('touch'), shot('keys'), shot('mouse')];
+      save.assist = 0; o.off = [shot('touch'), pull('touch', 60, 1)]; save.assist = 100; return o; }""")
+    check("the circle is wide for thumbs and keys, narrow for a mouse", r["wide"] == [True, True, False, True, False, False], r["wide"])
+    check("it picks the bot nearest the crosshair", r["nearest"] == 1)
+    check("it never locks on through a wall", r["wall"] is None)
+    check("the pull is the same at 30, 60 and 120 fps", max(r["pull"]) - min(r["pull"]) < 0.35 and min(r["pull"]) > 2, r["pull"])
+    check("the view never moves by itself when you do nothing", r["idle"] == 0, r["idle"])
+    check("a mouse is never pulled", r["mouse"] == 0)
+    check("near misses count with thumbs and keys, not with a mouse", r["shot"] == [1, 1, 0], r["shot"])
+    check("auto-aim can be turned off", r["off"] == [0, 0], r["off"])
+
+
+# A stand-in player that may only press keys. It reads the map to walk, then turns and zaps.
+KEY_PLAYER = """() => { fresh(); const down = new Set();
+  const key = (c, on) => { if (down.has(c) === on) return; on ? down.add(c) : down.delete(c); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: c, bubbles: true, cancelable: true })); };
+  let n = 0;
+  while (state === 'play' && roundT < 120) {
+    if (n++ % 6 === 0) {                                      // decides ten times a second, like a person would at best
+      const awake = bots.filter(b => b.mood !== 'asleep').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+      const t = awake.find(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)), g = t || awake[0];
+      let gx = g.x, gz = g.z; if (!t) { const path = findPath(me.x, me.z, g.x, g.z); [gx, gz] = path[Math.min(1, path.length - 1)] || [gx, gz]; }
+      const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD, tol = t ? 7 : 12;
+      key('ArrowLeft', e > tol); key('ArrowRight', e < -tol);
+      key('ArrowUp', !t && Math.abs(e) < 40); key('Space', !!t && Math.abs(e) < 12 && me.heat < .85);
+      key('KeyD', !!t && Math.floor(roundT) % 2 === 0); key('KeyA', !!t && Math.floor(roundT) % 2 === 1);
+    }
+    step(1 / 60); fx.length = 0;
+  }
+  for (const c of [...down]) key(c, false);
+  return { state, time: +roundT.toFixed(1), energy: me.energy, hits: stats.hits, pulses: stats.pulses, used: inp.used, src: inp.src }; }"""
+
+
+def t_keys(b):
+    p = open_page(b)
+    p.keyboard.press("Enter"); brief = p.inner_text("#card"); p.keyboard.press("Enter")
+    check("Enter opens the briefing, then starts, with no mouse", "Find the workshop key" in brief and p.evaluate("state") == "play" and p.evaluate("levelId") == "toystore")
+    r = p.evaluate(KEY_PLAYER)
+    check("a whole round can be won with keys alone", r["state"] == "won" and not r["used"]["mouse"] and not r["used"]["touch"], r)
+    p.wait_for_function("!document.getElementById('card').hidden")
+    check("results name the right controls", "keyboard only" in p.inner_text("#results"))
+    p.keyboard.press("Enter")
+    check("Enter plays again", p.evaluate("state") == "play")
+    p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    y = p.evaluate("() => me.yaw"); p.keyboard.down("ArrowLeft"); p.evaluate("() => run(.05)"); p.keyboard.up("ArrowLeft"); p.evaluate("() => run(.4)"); tap = p.evaluate("() => me.yaw") - y
+    y = p.evaluate("() => me.yaw"); p.keyboard.down("ArrowLeft"); p.evaluate("() => run(1)"); p.keyboard.up("ArrowLeft"); hold = p.evaluate("() => me.yaw") - y
+    check("a tap turns a little, a hold turns fast", 0.8 < tap * 57.3 < 3 and 75 < hold * 57.3 < 115, f"{tap * 57.3:.1f} and {hold * 57.3:.0f} degrees")
+    jerk = p.evaluate("""() => [30, 60].map(f => { fresh(); park([[17.5, 8.5], [10.5, 6.5]]); me.yaw = 1.2; let v = 0, y = me.yaw, worst = 0; keys.add('ArrowRight'); inp.src = 'keys';
+        run(1.2, f, i => { if (i === Math.round(f * .75)) keys.clear(); const n = wrapPi(me.yaw - y) * f / RAD; y = me.yaw; if (i) worst = Math.max(worst, Math.abs(n - v) * f / 60); v = n; }); keys.clear(); return +worst.toFixed(1); })""")
+    check("arrow turning never lurches, even crossing a bot", max(jerk) < 32, f"biggest speed change per 1/60 s: {jerk} degrees/s")
+    pit = p.evaluate("() => { me.pitch = 0; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' })); const z = me.z; run(.5); const r = [me.pitch > .1, Math.abs(me.z - z) < .05]; releaseAll(); return r; }")
+    check("holding F, the arrows move the aim and feet stay put", pit == [True, True], pit)
+    p.keyboard.down("KeyW"); p.evaluate("() => dispatchEvent(new Event('blur'))")
+    check("losing focus lets go of keys and pauses", p.evaluate("() => keys.size === 0 && state === 'pause'")); p.keyboard.up("KeyW")
+    p.keyboard.press("p"); check("P pauses and unpauses", p.evaluate("state") == "play")
+    check("no errors", not p.errors, p.errors or "")
+
+
+def t_touch(b):
+    p = open_page(b, 844, 390, True)
+    p.evaluate("chooseLevel('training')"); p.tap("#start"); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    cdp = p.context.new_cdp_session(p)
+    pts = {}
+    def send(kind): cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in pts.items()]})
+    def down(i, x, y): pts[i] = (x, y); send("touchStart")
+    def move(i, x, y): pts[i] = (x, y); send("touchMove")
+    def up(i):                                                            # lists only the finger that lifted
+        x, y = pts.pop(i); cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": [{"x": x, "y": y, "id": i}]})
+    z = p.evaluate("me.z"); down(1, 150, 260); move(1, 150, 200); p.evaluate("() => run(.4)")
+    check("left thumb walks", z - p.evaluate("me.z") > 0.8)
+    drift = p.evaluate("me.yaw"); move(1, 158, 200); p.evaluate("() => run(.3)")
+    check("a slightly crooked thumb still walks straight", abs(p.evaluate("me.yaw") - drift) < 0.01)
+    move(1, 204, 260); p.evaluate("() => { me.x = 10.5; me.z = 12; run(1); }"); spun = (drift - p.evaluate("me.yaw")) * 57.3
+    check("left thumb turns on the spot, no swiping", 110 < spun < 170 and p.evaluate("Math.hypot(me.vx, me.vz)") < 0.05, f"{spun:.0f} degrees in 1 s")
+    up(1); down(1, 150, 260); move(1, 150, 200); p.evaluate("() => { run(.3); me.yaw = 0; }")                # thumb down fresh, walking straight
+    y = p.evaluate("me.yaw"); down(2, 520, 180); move(2, 580, 180); p.evaluate("() => run(.05)")
+    check("right thumb looks while the left one walks", p.evaluate("me.yaw") < y - 0.1 and p.evaluate("T.mz") > 0.8)
+    box = p.evaluate("() => { const r = $('bFire').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
+    n = p.evaluate("stats.pulses"); down(3, *box); p.evaluate("() => run(.6)")
+    three = p.evaluate("() => [stats.pulses, T.mz > .8, !!T.look, !!T.fire]")
+    check("three fingers at once: walk, look and zap", three[0] - n >= 2 and three[1:] == [True, True, True], three)
+    up(2); y = p.evaluate("me.yaw"); move(3, box[0] - 50, box[1]); p.evaluate("() => run(.05)")
+    check("sliding on Zap turns the view too", p.evaluate("me.yaw") > y + 0.05)
+    up(3); up(1); check("letting go stops everything", p.evaluate("() => { readInput(.016); return !inp.fire && inp.mx === 0 && inp.mz === 0; }"))
+    slow, fast = p.evaluate("""() => [400, 80].map(ms => { inp.lookX = 0; const l = { x: 0, y: 0, t: 0 }; for (let i = 1; i <= 8; i++) lookDrag(l, { clientX: i * 25, clientY: 0, timeStamp: ms * i / 8 }); const v = inp.lookX / RAD; inp.lookX = inp.lookY = 0; return Math.round(v); })""")
+    check("a quick flick turns much further than a slow drag", 55 < slow < 110 and fast > 150, f"{slow} and {fast} degrees over 200 px")
+    p.tap("#bAim"); a = p.evaluate("() => { readInput(.016); return inp.aim; }"); p.tap("#bAim"); a2 = p.evaluate("() => { readInput(.016); return inp.aim; }")
+    check("Aim switches on with a tap and off with another", a and not a2)
+    p.tap("#bSneak"); check("Sneak works", p.evaluate("inp.sneak"))
+    p.tap("#bPause"); check("Pause works", p.evaluate("state") == "pause")
+    check("no errors", not p.errors, p.errors or "")
+    # the same round, played by drags instead of keys
+    r = p.evaluate("""() => { fresh(); let n = 0; inp.src = 'touch'; inp.used.touch = true; save.stick = 'slide'; T.stick = 9;
+      while (state === 'play' && roundT < 120) { if (n++ % 6 === 0) {
+          const awake = bots.filter(b => b.mood !== 'asleep').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+          const t = awake.find(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)), g = t || awake[0]; let gx = g.x, gz = g.z;
+          if (!t) { const q = findPath(me.x, me.z, g.x, g.z); [gx, gz] = q[Math.min(1, q.length - 1)] || [gx, gz]; }
+          const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD + (Math.random() - .5) * 12;       // a thumb is never exact
+          const px = clamp(-e / .32, -60, 60) * .7; lookDrag({ x: 0, y: 0, t: 0 }, { clientX: px, clientY: 0, timeStamp: 100 });
+          T.mz = t ? 0 : Math.abs(e) < 50 ? 1 : 0; T.mx = t ? (Math.floor(roundT) % 2 ? .8 : -.8) : 0; T.fire = t && Math.abs(e) < 14 && me.heat < .85 ? { id: 9 } : null; }
+        step(1 / 60); fx.length = 0; } touchReset(); save.stick = 'turn'; return [state, +roundT.toFixed(1), me.energy, stats.hits + '/' + stats.pulses]; }""")
+    check("a shaky-thumbed player can win a round", r[0] == "won", r)
+    r = p.evaluate("""() => { fresh(); let n = 0; T.stick = 9;
+      while (state === 'play' && roundT < 120) { if (n++ % 9 === 0) {
+          const awake = bots.filter(b => b.mood !== 'asleep').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+          const t = awake.find(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)), g = t || awake[0]; let gx = g.x, gz = g.z;
+          if (!t) { const q = findPath(me.x, me.z, g.x, g.z); [gx, gz] = q[Math.min(1, q.length - 1)] || [gx, gz]; }
+          const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD;
+          T.mx = clamp(-e / 45, -1, 1) + (Math.random() - .5) * .3; T.mz = t || Math.abs(e) > 50 ? 0 : .9; T.fire = t && Math.abs(e) < 16 && me.heat < .85 ? { id: 8 } : null; }
+        step(1 / 60); fx.length = 0; } touchReset(); return [state, +roundT.toFixed(1), me.energy, stats.hits + '/' + stats.pulses]; }""")
+    check("a round can be won with just the left thumb and Zap", r[0] == "won", r)
+    check("a keyboard on a touch device clears the thumb buttons", p.evaluate("() => { fresh(); setTouchUi(true); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); const r = !touchOn; releaseAll(); return r; }"))
+
+
+def t_mouse(b):
+    p = open_page(b)
+    p.evaluate("chooseLevel('training')"); p.click("#start"); p.wait_for_timeout(400); p.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    check("Start captures the mouse", p.evaluate("locked()"))
+    y = p.evaluate("me.yaw"); p.mouse.move(700, 400); p.mouse.move(760, 400); p.evaluate("() => run(.03)")
+    check("moving the mouse looks around", p.evaluate("me.yaw") != y and p.evaluate("inp.src") == "mouse")
+    p.mouse.down(); p.evaluate("() => run(.6)"); n = p.evaluate("stats.pulses"); p.mouse.up()
+    check("holding the button keeps zapping", n >= 2, n)
+    p.mouse.down(button="right"); a = p.evaluate("() => { readInput(.016); return inp.aim; }"); p.mouse.up(button="right")
+    check("right button aims", a and not p.evaluate("() => { readInput(.016); return inp.aim; }"))
+    p.evaluate("() => document.exitPointerLock()"); p.wait_for_timeout(300)
+    check("Esc (mouse let go) pauses", p.evaluate("state") == "pause")
+    check("no errors", not p.errors, p.errors or "")
+    q = open_page(b, init="Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('no', 'SecurityError'))")
+    q.evaluate("chooseLevel('training')"); q.click("#start"); q.wait_for_timeout(200); q.evaluate("() => { loopOn = false; park([[17.5, 8.5]]); }")
+    y = q.evaluate("me.yaw"); q.mouse.move(700, 400); q.mouse.down(); q.mouse.move(800, 400); q.evaluate("() => run(.03)"); turned = abs(q.evaluate("me.yaw") - y); q.mouse.up()
+    n = q.evaluate("stats.pulses"); q.mouse.click(700, 400); q.evaluate("() => run(.05)")
+    check("if capture is refused, dragging looks and a click zaps", turned > 0.2 and n == 0 and q.evaluate("stats.pulses") == 1, [round(turned, 2), n])
+    check("no errors when refused", not q.errors, q.errors or "")
+
+
+OVERLAP = """() => { const ids = ['tl', 'tc', 'foot', ...(touchOn ? ['bFire', 'bAim', 'bSneak', 'bPause', ...(mission.prompt ? ['bUse'] : []), ...(gear.has.length > 1 ? ['bSwap'] : []), ...(level.jobs ? ['bMouse'] : [])] : mission.prompt ? ['useTag'] : [])], R = ids.map(i => [i, $(i).getBoundingClientRect()]), bad = [];
+  R.forEach(([i, a], k) => { if (a.left < 0 || a.top < 0 || a.right > innerWidth + .5 || a.bottom > innerHeight + .5) bad.push(i + ' off screen'); for (const [j, c] of R.slice(k + 1)) if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) bad.push(i + '/' + j); }); return bad; }"""
+
+
+def t_layout(b):
+    for name, w, h, touch in [("small phone", 667, 375, 1), ("phone", 844, 390, 1), ("phone upright", 390, 844, 1), ("small phone upright", 375, 667, 1), ("tablet", 1180, 820, 1), ("tablet upright", 820, 1180, 1), ("Chromebook", 1366, 768, 0), ("small window", 1024, 600, 0)]:
+        p = open_page(b, w, h, bool(touch))
+        wide = p.evaluate("() => { $('settings').open = true; return $('card').scrollWidth <= innerWidth && $('start').getBoundingClientRect().bottom < innerHeight; }")
+        note = p.evaluate("() => { mainButton(false); const r = [$('card').scrollWidth <= innerWidth, $('start').getBoundingClientRect().bottom < innerHeight]; return r[0] && r[1]; }")
+        bad = []
+        for lefty, lev in ((False, "training"), (True, "training"), (False, "toystore"), (True, "toystore")):
+            p.evaluate("([l, lev]) => { save.lefty = l; applyCtl(); fresh(lev); me.shield = lev === 'toystore' ? 50 : 0; mission.bell = me.shield; mission.prompt = me.shield ? 'Stop the bell' : ''; if (me.shield) { mission.key = true; gear.has = ['whisper', 'popcorn']; } me.energy = 100; aim.target = null; inp.sneak = true; me.low = true; draw(.016); hud(.016); $('fps').textContent = '60 fps'; }", [lefty, lev])
+            bad += p.evaluate(OVERLAP)
+        check(f"{name} {w}x{h}: nothing overlaps, Start is visible", wide and note and not bad and p.evaluate("touchOn") == bool(touch), bad or "")
+        p.context.close()
+
+
+def t_level(b):
+    p = open_page(b)
+    r = p.evaluate("""() => Object.keys(LEVELS).map(id => { setLevel(id); const L = level, bad = [];
+      if (L.map.some(r => r.length !== MAP_W)) bad.push('uneven rows'); if (L.map.join('').split('P').length !== 2) bad.push('one start needed');
+      let pz = L.map.findIndex(r => r.includes('P')), px = L.map[pz].indexOf('P');
+      // flood the map from the start, with doors open, ducking through tunnels
+      const seen = new Set([px + ',' + pz]), q = [[px, pz]]; while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of DIRS.slice(0, 4)) { const c = cellAt(x + dx, z + dz), k = (x + dx) + ',' + (z + dz); if (!seen.has(k) && (!(c in TALL) || 'TKXI'.includes(c))) { seen.add(k); q.push([x + dx, z + dz]); } } }
+      L.map.forEach((row, z) => [...row].forEach((c, x) => { if ('.TI'.includes(c) && !seen.has(x + ',' + z)) bad.push('cut off ' + x + ',' + z); }));
+      for (const b of L.bots) b.loop.forEach((w, i) => { if (solidAt(Math.floor(w[0]), Math.floor(w[1]))) bad.push('bot in a wall ' + w); const n = b.loop[(i + 1) % b.loop.length]; if (!findPath(w[0], w[1], n[0], n[1]).length) bad.push('bot cannot walk ' + w + ' to ' + n); });
+      for (const j of (L.jobs || []).filter(j => !j.rule)) if (!findPath(px + .5, pz + .5, j.spot[0], j.spot[1], guideSolid).length) bad.push('no way to ' + j.id);
+      const at = (n, a) => { if (blocksAgent(Math.floor(a[0]), Math.floor(a[a.length - 1])) !== (n === 'on a table')) bad.push(n + ' is misplaced ' + a); };
+      if (L.jobs) { const sp = L.jobs.find(j => j.id === 'power').spot; if (findPath(px + .5, pz + .5, sp[0], sp[1], blocksAgent).length) bad.push('the locked door can be walked around');
+        at('vest', L.vest); at('pad', L.pad); at('exit', L.exit.slice(0, 2)); at('on a table', L.key); at('on a table', L.plan); if (L.robot) at('robot', L.robot); L.gear.forEach(g => at(g.laser, g.at)); (L.wave || []).forEach(b => b.loop.forEach((w, i) => { const n = b.loop[(i + 1) % b.loop.length]; if (!findPath(w[0], w[1], n[0], n[1]).length) bad.push('wave bot cannot walk ' + w); })); }
+      return id + ': ' + (bad.join('; ') || 'ok'); })""")
+    check("every spot, job and bot route can be reached, and locked doors can't be skipped", all(x.endswith("ok") for x in r), r)
+    off = p.evaluate("""() => { setLevel('toystore'); let worst = 0; const inside = (x, y, z) => { const c = cellAt(Math.floor(x), Math.floor(z)); return y <= 0 || y >= ROOM_H || (c in TALL && y <= TALL[c] && (c !== 'T' || y >= TUNNEL_H)); };
+      // the slow walk takes 1 cm steps and can hop over a clipped corner, so look closely where the game says it hit
+      const touches = (x, y, z, d, g) => { for (let f = Math.max(0, g - .0005), k = 0; k < 4000; k++, f += 1e-6) if (inside(x + d[0] * f, y + d[1] * f, z + d[2] * f)) return true; return false; };
+      for (let i = 0; i < 3000; i++) { let x, y, z; do { x = 1 + Math.random() * 30; y = .3 + Math.random() * 1.6; z = 1 + Math.random() * 26; } while (inside(x, y, z));
+        const a = Math.random() * 7, e = (Math.random() - .5) * 1.6, d = lookDir(a, e); let t = 0; while (t < 30 && !inside(x + d[0] * t, y + d[1] * t, z + d[2] * t)) t += .01;
+        const g = rayWorld(x, y, z, d[0], d[1], d[2], 30); if (g - t > .011 || (t - g > .02 && !touches(x, y, z, d, g))) worst++; } return worst; }""")
+    check("line of sight matches a slow, careful check on 3,000 random lines", off == 0, off)
+    t = p.evaluate("() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); me.x = 2.5; me.z = 20.5; me.yaw = 0; keys.add('KeyW'); let low = 9; run(6, 60, () => { low = Math.min(low, me.eye); }); keys.clear(); return [me.z, low, me.low]; }")
+    check("walking into the play tunnel ducks you through and lets you up", t[0] < 15.7 and t[1] < 1.05 and not t[2], t)
+    w = p.evaluate("""() => ['toystore', 'icecream'].map(id => { fresh(id); let bad = 0; mission.key = true; for (let i = 0; i < 500; i++) { me.energy = 100; if (i % 25 === 0) { do { me.x = 1.5 + (Math.random() * 29 | 0); me.z = 1.5 + (Math.random() * (MAP_H - 3) | 0); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); } keys.clear(); keys.add('KeyW'); if (i % 3) keys.add('KeyA'); me.yaw = Math.random() * 6.28; run(.4, 10);
+        if (blocksAgent(Math.floor(me.x), Math.floor(me.z)) || bots.some(b => solidAt(Math.floor(b.x), Math.floor(b.z)))) bad++; } keys.clear(); return [bad, state]; })""")
+    check("nobody gets stuck in either shop in 200 s of random running", w == [[0, "play"], [0, "play"]], w)
+    s = p.evaluate("() => ['toystore', 'icecream'].map(id => { fresh(id); const a = bots.filter(b => canSee(me.x, me.eye, me.z, b.x, .8, b.z)).length; run(20); return [a, bots.map(b => b.mood).join()]; })")
+    check("both starting spots are safe places to look around", all(x[0] == 0 and "c" not in x[1].replace("patrol", "") for x in s), s)
+    check("no errors", not p.errors, p.errors or "")
+
+
+# A stand-in player for whole missions. It follows the on-screen pointer, zaps what it can see and presses Use.
+# `act` turns its wishes into real key presses or thumb positions.
+MISSION_PLAYER = """([how, level, careful, seed, place]) => { let sd = (seed || 0) * 7919 + 1; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;   // the same seed plays the same way every time
+  save.diff = level; fresh(place || 'toystore'); const down = new Set(), log = [], level_vest = LEVELS[place || 'toystore'].vest; let n = 0, wasJob = '', side = 1;
+  const key = (c, on) => { if (down.has(c) === !!on) return; on ? down.add(c) : down.delete(c); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: c, bubbles: true, cancelable: true })); };
+  if (how === 'touch') { setTouchUi(true); T.stick = 9; save.stick = careful ? 'slide' : 'turn'; }   // dodging by thumb needs the Sidesteps setting
+  while (state === 'play' && roundT < 400) {
+    if (n++ % 6 === 0) {
+      const j = jobNow(); if (j && j.id !== wasJob) { wasJob = j.id; log.push(j.id + ' at ' + roundT.toFixed(0)); }
+      const t = bots.filter(b => b.mood !== 'asleep' && Math.hypot(b.x - me.x, b.z - me.z) < 11 && canSee(me.x, me.eye, me.z, b.x, .8, b.z)).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+      const hush = careful && mission.bell > 0;
+      const go = hush ? [LEVELS[levelId].bell[0], LEVELS[levelId].bell[2] + .6] : careful && !mission.vest && mission.key ? [level_vest[0], level_vest[2]] : j.spot;
+      let gx, gz; if (t) { gx = t.x; gz = t.z; } else { const q = findPath(me.x, me.z, go[0], go[1], guideSolid); [gx, gz] = q[Math.min(1, q.length - 1)] || j.spot; }
+      const e = wrapPi(Math.atan2(-(gx - me.x), -(gz - me.z)) - me.yaw) / RAD, zap = t && Math.abs(e) < 14 && me.heat < .85, waiting = j && j.id === 'exit' && mission.robot && near(LEVELS[levelId].exit.slice(0, 2), 1) , walk = !t && !waiting && Math.abs(e) < 40;
+      if (how === 'touch') { T.mx = clamp(-e / 45, -1, 1) + (rnd() - .5) * .2; if (rnd() < .2) side = -side; T.mz = walk && !(careful && me.heat > .5) ? .9 : 0;
+        if (careful) { T.mx = t ? side : 0; lookDrag({ x: 0, y: 0, t: 0 }, { clientX: clamp(-(e + (rnd() - .5) * 8) / .32, -60, 60) * .7, clientY: 0, timeStamp: 100 }); } T.fire = zap ? { id: 8 } : null; if (mission.prompt) { const b = $('bUse'); hud(0); b.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 31, bubbles: true })); } }
+      else { key('ArrowLeft', e > (t ? 7 : 10)); key('ArrowRight', e < (t ? -7 : -10)); key('ArrowUp', walk); key('Space', zap); if (rnd() < .2) side = -side; key('KeyD', careful && t && side > 0); key('KeyA', careful && t && side < 0); if (careful && !t && me.heat > .5) key('ArrowUp', false); key('KeyE', !!mission.prompt && n % 12 === 1); }
+    }
+    step(1 / 60); fx.length = 0;
+  }
+  for (const c of [...down]) key(c, false); touchReset(); save.stick = 'turn';
+  return { state, time: Math.round(roundT), energy: me.energy, shield: me.shield, bells: mission.bells, helpers: mission.helpers, asleep: bots.filter(b => b.mood === 'asleep').length + '/' + bots.length, zapped: stats.tagged, log: log.join(', ') }; }"""
+
+
+DIFF_NAMES = {"spy": "Spy", "soldier": "Soldier", "special": "Special Forces"}
+
+
+def t_mission(b):
+    p = open_page(b)
+    play_all(p, "keys", "toystore")
+    p.evaluate(MISSION_PLAYER, ["keys", "spy", 0, 1])
+    p.wait_for_function("!document.getElementById('card').hidden")
+    check("results show the target time and bots", "Target time" in p.inner_text("#results") and p.inner_text("#title") == "The Toy Store is saved!")
+    d = p.evaluate("""() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = {}; me.x = 13.5; me.z = 14.6; me.yaw = 0; keys.add('KeyW'); run(1); o.locked = me.z > 14; mission.key = true; run(1.5); o.opens = me.z < 13.4; keys.clear();
+      me.x = 4.5; me.z = 5.5; run(.1); o.alley = !openDoors.has('X'); me.x = 18.5; me.z = 9.6; run(.1); o.prompt = mission.prompt; keys.clear(); inp.use = 1; run(.1); o.power = mission.power; me.x = 4.5; me.z = 5.5; run(.1); o.alley2 = openDoors.has('X'); return o; }""")
+    check("doors stay shut until you have earned them", d == {"locked": True, "opens": True, "alley": True, "prompt": "Shut it down", "power": True, "alley2": True}, d)
+    v = p.evaluate("() => { fresh('toystore'); me.x = 8.5; me.z = 5.6; run(.05); const a = me.shield; tagAgent(12); const b = [me.shield, me.energy]; tagAgent(50); return [a, ...b, me.shield, me.energy]; }")
+    check("the shield vest soaks up static before energy goes", v == [50, 38, 100, 0, 88], v)
+    k = p.evaluate("""() => { fresh('toystore'); const o = {}, lone = i => bots.forEach((b, j) => { if (j !== i) { b.mood = 'asleep'; } });
+      lone(2); me.x = 15.5; me.z = 18.5; let t = 0; run(8, 60, () => { me.energy = 100; me.x = 15.5; me.z = 18.5; if (mission.bell && !t) t = roundT; }); o.rang = +t.toFixed(1); run(5, 60, () => { me.energy = 100; }); o.helpers = mission.helpers;
+      bots.forEach(b => { b.mood = 'asleep'; }); me.x = 9.2; me.z = 14.8; run(.05); o.prompt = mission.prompt; inp.use = 1; run(.05); o.off = mission.bell === 0;
+      ringBell(); run(21, 60, () => { me.energy = 100; }); o.ends = mission.bell === 0; ringBell(); run(19, 60, () => { me.energy = 100; }); o.max = mission.helpers; mission.power = true; const n = bots.length; ringBell(); run(19, 60, () => { me.energy = 100; }); o.none = bots.length === n; return o; }""")
+    check("a Lookout that keeps you in sight rings the bell, helpers come, and it can be switched off", 2.5 < k["rang"] < 7 and k["helpers"] == 1 and k["prompt"] == "Stop the bell" and k["off"] and k["ends"], k)
+    g = p.evaluate("() => { fresh('toystore'); bots.forEach((b, i) => { if (i !== 2) b.mood = 'asleep'; }); run(30, 60, () => { me.energy = 100; me.x = 15.5; me.z = 18.5; if (mission.bell) stopBell('hand'); }); return mission.bells; }")
+    check("a bell you switch off stays off for 8 seconds", 2 <= g <= 4, f"{g} rings in 30 s")
+    check("never more than two helpers, and none once the charger is off", k["max"] == 2 and k["none"], k)
+    check("ducking behind the counter keeps the Lookout calm", p.evaluate("() => { fresh('toystore'); bots.forEach((b, i) => { if (i !== 2) b.mood = 'asleep'; }); me.x = 15.5; me.z = 17.4; inp.sneak = true; run(8); return bots[2].mood; }") == "patrol")
+    p.evaluate("() => { pause(); }"); check("pause lists the jobs", "Shut down the bot charging station" in p.inner_text("#jobsBox"))
+    p.click("#home"); check("Menu goes back to the start", p.evaluate("state") == "menu" and p.is_visible("#news"))
+    check("no errors", not p.errors, p.errors or "")
+
+
+def t_levels(b):
+    p = open_page(b)
+    p.keyboard.press("ArrowRight"); p.keyboard.press("ArrowRight"); p.keyboard.press("ArrowRight")
+    check("arrow keys pick the difficulty and stop at the end", p.evaluate("save.diff") == "special")
+    p.click("#diffRow button:nth-child(2)"); check("a click picks it too", p.evaluate("save.diff") == "soldier" and p.get_attribute("#diffRow button:nth-child(2)", "aria-checked") == "true")
+    p.click("#start"); check("the briefing lists the extra job", "Photograph" in p.inner_text("#jobsBox") and "Soldier" in p.inner_text("#kicker"))
+    n = p.evaluate("""() => ['spy', 'soldier', 'special'].map(d => { save.diff = d; fresh('toystore'); return [jobs().length, bots.length, bots[0].hp]; })""")
+    check("harder levels add jobs, bots and hits", n == [[3, 7, 3], [4, 8, 4], [6, 8, 4]], n)
+    q = p.evaluate("""() => ['spy', 'soldier', 'special'].map(d => { save.diff = d; fresh(); park([[10.5, 9.5]]); run(60, 60, () => { if (bots[0].mood === 'patrol') bots[0].home = Math.PI; }); return [state, +roundT.toFixed(1)]; })""")
+    check("standing still ends sooner on each harder level", all(x[0] == "out" for x in q) and q[0][1] > q[1][1] > q[2][1] > 4, q)
+    e = p.evaluate("""() => { save.diff = 'soldier'; fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = {}; mission.key = mission.power = true; me.x = 29; me.z = 2; run(.1); o.early = state; me.x = 7.5; me.z = 9.6; run(.05); o.prompt = mission.prompt; inp.use = 1; run(.05); o.photo = mission.photo; me.x = 29; me.z = 2; run(.05); o.end = state;
+      save.diff = 'special'; fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); ringBell(); run(21); o.bell = state; o.why = lostTo; save.diff = 'spy'; fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); mission.power = true; ringBell(); run(21); o.spy = state; return o; }""")
+    check("you can't leave without the photo", [e["early"], e["prompt"], e["photo"], e["end"]] == ["play", "Take a photo", True, "won"], e)
+    check("only Special Forces loses when the bell finishes", [e["bell"], e["why"], e["spy"]] == ["out", "bell", "play"], e)
+    s = p.evaluate("""() => { save.best = {}; for (const d of ['spy', 'special']) { save.diff = d; fresh('toystore'); roundT = d === 'spy' ? 50 : 70; finishRound(true); } save.diff = 'spy'; return save.best; }""")
+    check("best times are kept apart", s == {"toystore": {"keys": 50}, "toystore.special": {"keys": 70}}, s)
+    f = p.evaluate("() => { const o = [fov]; $('sView').value = 16; $('sView').dispatchEvent(new Event('input')); o.push(fov, save.view); $('sView').value = 0; $('sView').dispatchEvent(new Event('input')); return o; }")
+    check("the view is wider, and the slider changes it", f == [69, 85, 16], f)
+    check("no errors", not p.errors, p.errors or "")
+
+
+def t_gear(b):
+    p = open_page(b)
+    r = p.evaluate("""() => { const o = {}; const shots = id => { fresh(); park([[17.5, 8.5]]); me.x = me.z = 1.6; gear.now = id; keys.add('Space'); let hot = 0; run(12, 60, () => { if (me.hot && !hot) hot = roundT; }); keys.clear(); return +hot.toFixed(1); };
+      o.hot = Object.keys(LASERS).map(shots);
+      const sleep = (id, dist) => { fresh(); park([[10.5, 14.5 - dist], [17.5, 8.5]]); bots[0].hp = 3; gear.now = id; let t = 0; inp.src = 'mouse'; run(6, 60, () => { me.x = 10.5; me.z = 14.5; bots[0].x = 10.5; bots[0].z = 14.5 - dist; me.energy = 100; face(10.5, .8, 14.5 - dist); inp.tap = 1; if (!t && bots[0].mood === 'asleep') t = roundT; }); return +t.toFixed(2); };
+      o.near = Object.keys(LASERS).map(i => sleep(i, 2)); o.far = Object.keys(LASERS).map(i => sleep(i, 9.5)); return o; }""")
+    check("every laser setting overheats if you hold it", all(1.5 < x < 9 for x in r["hot"]), r["hot"])
+    check("Prism is best up close and no use far away; Popcorn is the fastest at range", r["near"][2] < r["near"][0] and r["far"][2] == 0 and 0 < r["far"][1] < r["far"][0], r)
+    k = p.evaluate("""() => { fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = [gear.has.join()]; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.1); o.push(gear.now); [me.x, me.z] = [22.6, 12.3]; run(.1); o.push(gear.has.join(), gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); run(.4); o.push(gear.now); dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2' })); o.push(gear.now); return o; }""")
+    check("lasers are found, then switched with Q or a number", k == ["whisper", "whisper", "whisper,popcorn", "popcorn", "whisper", "popcorn"], k)
+    m = p.evaluate("""() => { fresh('toystore'); bots.forEach((b, i) => { if (i !== 3) b.mood = 'asleep'; }); const b = bots[3]; me.x = 2.5; me.z = 14.6; me.yaw = 0; inp.sneak = true; run(.1); const o = []; inp.mouse = 1; run(.1); o.push(gear.mice, !!gear.mouse); me.x = 7; /* step out of the doorway */ let near = 99, seen = 0; run(8.5, 60, () => { if (gear.mouse) near = Math.min(near, Math.hypot(b.x - gear.mouse.x, b.z - gear.mouse.z)); seen = Math.max(seen, b.mood === 'chase' ? 1 : 0); }); o.push(near < 3); run(1); o.push(!gear.mouse); inp.mouse = 1; run(12); inp.mouse = 1; run(.1); o.push(gear.mice, !!gear.mouse); return o; }""")
+    check("the wind-up mouse lures a bot, wears out, and you get two", m == [1, True, True, True, 0, False], m)
+    i = p.evaluate("""() => { const slip = z => { fresh('icecream'); bots.forEach(b => { b.mood = 'asleep'; }); mission.key = true; me.x = 15.5; me.z = z; me.yaw = Math.PI / 2; me.vx = -4.2; const x = me.x; me.vz = 0; run(1.5); return +(x - me.x).toFixed(2); }; return [slip(10.8), slip(6.5)]; }""")
+    check("you slide on the freezer floor and nowhere else", i[0] < 0.6 and i[1] > 1.2, f"{i} meters to stop")
+    b_ = p.evaluate("""() => { save.diff = 'special'; fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); const o = {}; mission.key = mission.power = mission.photo = true; openDoors.add('K'); openDoors.add('X'); o.job = jobNow().id; me.x = 12.5; me.z = 8.9; run(.05); o.ask = mission.prompt; inp.use = 1; run(.05); o.free = mission.robot;
+      me.x = 29; me.z = 2; run(.1); o.alone = state; let t = 0; run(30, 60, () => { t = roundT; }); o.end = state; o.t = +t.toFixed(0);
+      fresh('toystore'); bots.forEach(b => { b.mood = 'asleep'; }); mission.robot = true; me.x = 2.5; me.z = 20.5; pal.x = 2.5; pal.z = 21.5; me.yaw = 0; keys.add('KeyW'); run(5); keys.clear(); run(3); o.tunnel = pal.z < 17; save.diff = 'spy'; return o; }""")
+    check("the freed robot follows you anywhere, and you can't leave without it", [b_["job"], b_["ask"], b_["free"], b_["alone"], b_["end"], b_["tunnel"]] == ["robot", "Free the robot", True, "play", "won", True], b_)
+    w = p.evaluate("""() => ['spy', 'soldier'].map(d => { save.diff = d; fresh('icecream'); const n = bots.length; bots.forEach(b => { b.mood = 'asleep'; }); mission.key = true; openDoors.add('K'); me.x = 15.5; me.z = 6.6; run(.05); inp.use = 1; run(.05); const r = [mission.power, bots.length - n]; save.diff = 'spy'; return r; })""")
+    check("switching off the freezer computer wakes Rollers: one on Spy, two on Soldier", w == [[True, 1], [True, 2]], w)
+    check("no errors", not p.errors, p.errors or "")
+
+
+def play_all(p, how, place):
+    """Every difficulty of one mission, with seeded stand-in players. Harder ones only have to be possible."""
+    for d in ("spy", "soldier", "special"):
+        runs = [p.evaluate(MISSION_PLAYER, [how, d, 0 if d == "spy" else 1, i, place]) for i in range(3 if d == "spy" else 10)]
+        won = sum(r["state"] == "won" for r in runs)
+        print("     ", d, [(r["state"], r["time"], r["energy"], r["bells"]) for r in runs])
+        check(f"{LEVELS[place]}, {DIFF_NAMES[d]}, {how}: {'always won' if d == 'spy' else 'can be won'}", won == 3 if d == "spy" else won > 0, f"{won} of {len(runs)}")
+
+
+LEVELS = {"toystore": "Toy Store", "icecream": "Ice Cream Shop"}
+
+
+def t_shop(b):
+    p = open_page(b); play_all(p, "keys", "icecream"); check("no errors", not p.errors, p.errors or "")
+
+
+def t_shopphone(b):
+    p = open_page(b, 844, 390, True); play_all(p, "touch", "icecream"); check("no errors", not p.errors, p.errors or "")
+
+
+def t_phone(b):
+    p = open_page(b, 844, 390, True)
+    play_all(p, "touch", "toystore")
+    p.evaluate("() => { save.diff = 'spy'; }")
+    p.evaluate("() => { fresh('toystore'); hud(.016); }"); p.tap("#tc"); p.evaluate("() => hud(.016)")
+    check("tapping the job shows the list", p.is_visible("#list") and "back alley" in p.inner_text("#list"))
+    check("no errors", not p.errors, p.errors or "")
+
+
+def t_speed(b):
+    p = open_page(b)
+    r = p.evaluate("""() => { const o = []; for (const id of ['training', 'toystore', 'icecream']) { fresh(id); let calls = 0, tris = 0; if (level.jobs) { gear.mouse = { x: 5, z: 5, yaw: 0, t: 2, squeak: 1 }; mission.bell = 9; sendHelper(); }
+      for (let i = 0; i < 70; i++) { do { me.x = 1.5 + Math.random() * (MAP_W - 3); me.z = 1.5 + Math.random() * (MAP_H - 3); } while (blocksAgent(Math.floor(me.x), Math.floor(me.z))); me.yaw = Math.random() * 6; for (let k = 0; k < 8; k++) balls[k] = { x: 5 + k, y: 1, z: 5, vx: 0, vy: 0, vz: 0, t: 0 }; showPulse({ x: 5, y: 1, z: 5, hit: 1, id: 'whisper', first: true }); draw(.016); calls = Math.max(calls, renderer.info.render.calls); tris = Math.max(tris, renderer.info.render.triangles); } o.push([id, calls, tris]); }
+      fresh('toystore'); bots.forEach(b => { b.mood = 'chase'; }); let t = performance.now(); for (let i = 0; i < 1200; i++) { me.energy = 100; update(1 / 60); fx.length = 0; } o.push(+((performance.now() - t) / 1200).toFixed(3)); t = performance.now(); buildLevel(); o.push(Math.round(performance.now() - t)); return o; }""")
+    kb = (ROOT / "dist" / "operation-bot-nap.html").stat().st_size / 1024
+    check("under 120 draw calls and 80,000 triangles in every level", all(x[1] < 120 and x[2] < 80000 for x in r[:3]), r[:3])
+    check("game rules take under 1 ms a frame with every bot chasing", r[3] < 1, f"{r[3]} ms")
+    check("the store is built in under half a second", r[4] < 500, f"{r[4]} ms")
+    check("offline file under 1.2 MB", kb < 1200, f"{kb:.0f} KB")
+
+
+TESTS = {k[2:]: v for k, v in list(globals().items()) if k.startswith("t_")}
+if __name__ == "__main__":
+    subprocess.run([sys.executable, str(ROOT / "src" / "build.py")], check=True)
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None, args=ARGS)
+        for n in sys.argv[1:] or TESTS:
+            print(f"\n{n}")
+            try:
+                TESTS[n](br)
+            except Exception as e:                                       # a crash is a failure, not a reason to skip the rest
+                check(f"{n} ran to the end", False, str(e)[:900])
+        br.close()
+    print(f"\n{sum(results)}/{len(results)} passed")
+    sys.exit(0 if all(results) else 1)
