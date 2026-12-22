@@ -42,6 +42,7 @@ addEventListener('keydown', e => {
   if (state !== 'play') {
     const onControl = e.target && /^(INPUT|SELECT|BUTTON)$/.test(e.target.tagName);
     if (e.code === 'Enter' && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) mainButton(false); }
+    else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && state === 'menu' && cardKind === 'menu' && !(onControl && e.target.tagName !== 'BUTTON')) { e.preventDefault(); stepDiff(e.code === 'ArrowLeft' ? -1 : 1); }
     else if ((e.code === 'KeyP' || e.code === 'Escape') && state === 'pause' && !e.repeat) resume(false);
     else if (GAME_KEYS.has(e.code) && !onControl && e.code !== 'Tab') e.preventDefault();
     return;

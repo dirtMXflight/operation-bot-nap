@@ -30,6 +30,7 @@
     <p id="kicker"></p>
     <h1 id="title"></h1>
     <p id="lead"></p>
+    <div id="diffs"><div id="diffRow" role="radiogroup" aria-label="Difficulty"></div><p id="diffSay"></p></div>
     <div id="jobsBox"><h2>Your jobs</h2><ul id="jobsList" class="jobs"></ul></div>
     <div class="acts"><button id="go">Start</button><button id="second" class="quiet"></button><button id="home" class="quiet">Menu</button></div>
     <div id="results"></div>
@@ -48,12 +49,13 @@
       <label>Left thumb sideways <select id="sStick"><option value="turn">Turns</option><option value="slide">Sidesteps</option></select></label>
       <label>Auto-aim <output id="sAssistN"></output><input id="sAssist" type="range" min="0" max="150" step="10"></label>
       <label>Look speed <output id="sLookN"></output><input id="sLook" type="range" min="40" max="250" step="10"></label>
+      <label>View width <output id="sViewN"></output><input id="sView" type="range" min="-10" max="16" step="2"></label>
       <label class="chk"><input id="sAuto" type="checkbox"> Fire by itself when a bot is in the circle</label>
       <label class="chk"><input id="sLefty" type="checkbox"> Left-handed</label>
       <label class="chk"><input id="sMute" type="checkbox"> Sound</label>
       <label class="chk"><input id="sMusic" type="checkbox"> Music</label>
     </details>
-    <p id="news"><b>New in v0.3:</b> your first real mission! Sneak through the toy store, find the key, and shut down the bots’ charger.</p>
+    <p id="news"><b>New in v0.4:</b> you can see more of the room, and you pick how tough the bots are: Spy, Soldier or Special Forces.</p>
     <p id="verMenu"></p>
   </div>
 </div>

@@ -7,7 +7,7 @@ const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.autoClear = false; renderer.setClearColor(0x0b1230);
 const world = new THREE.Scene(), hands = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(59, 1, 0.05, 60); cam.rotation.order = 'YXZ';
+const cam = new THREE.PerspectiveCamera(69, 1, 0.05, 60); cam.rotation.order = 'YXZ';
 const handCam = new THREE.PerspectiveCamera(50, 1, 0.01, 5);
 
 /* ---------- mesh builder: colored boxes, drums and balls in one mesh ---------- */
@@ -214,6 +214,9 @@ function buildProps() {
   p.key.position.set(...L.key);
   p.vest = new THREE.Group(); p.vest.add(mix([[box(0.42, 0.44, 0.18), at(0, 0, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(-0.15, 0.3, 0), 0x5b8df0], [box(0.12, 0.2, 0.18), at(0.15, 0.3, 0), 0x5b8df0], [box(0.44, 0.08, 0.2), at(0, -0.1, 0), 0xffd45e]]), glow(0x5b8df0, 1.1));
   p.vest.position.set(...L.vest);
+  // Madame Wideawake's plan: a rolled-out sheet with a moon crossed out
+  p.plan = new THREE.Group(); { const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: picture(256, 192, g => { g.fillStyle = '#2f55b8'; g.fillRect(0, 0, 256, 192); g.strokeStyle = 'rgba(255,255,255,.28)'; for (let i = 16; i < 256; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 192); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } g.strokeStyle = '#fff'; g.lineWidth = 7; g.strokeRect(24, 92, 56, 66); g.strokeRect(96, 66, 60, 92); g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(198, 54, 27, 0, 7); g.fill(); g.strokeStyle = '#ff7a5c'; g.lineWidth = 9; g.beginPath(); g.moveTo(166, 86); g.lineTo(230, 22); g.stroke(); }) })); sheet.rotation.x = -0.9; p.plan.add(sheet, glow(0x7aa5ff, 1.3)); }
+  p.plan.position.set(...L.plan); p.plan.rotation.y = Math.PI; g.add(p.plan);   // faces the way you walk up to it
   // charging station: a glowing core on top and coils on the front
   p.core = new THREE.Mesh(drum(0.34, 0.42, 0.7, 16), new THREE.MeshBasicMaterial({ color: 0x66ffe0 })); p.core.position.set(L.station[0], 2.25, L.station[1]);
   p.coreGlow = glow(0x59ffd0, 2.6); p.coreGlow.position.copy(p.core.position); p.lever = mix([[box(0.12, 0.44, 0.12), at(0, 0.2, 0), 0xf4f6ff], [ball(0.12), at(0, 0.45, 0), 0xe8574f]]);
@@ -231,6 +234,7 @@ function drawProps(dt) {
   const p = props; if (!level.jobs) return;
   const t = clock;
   p.key.visible = !mission.key; p.key.rotation.y = t * 2; p.key.position.y = level.key[1] + Math.sin(t * 2.4) * 0.05;
+  p.plan.visible = jobs().some(j => j.id === 'photo'); p.plan.children[1].visible = !mission.photo;
   p.vest.visible = !mission.vest; p.vest.rotation.y = t * 1.4;
   p.coreGlow.visible = !mission.power; p.core.material.color.setHex(mission.power ? 0x2b3568 : 0x66ffe0); p.coreGlow.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.5); p.pad.material.color.setHex(mission.power ? 0x3a4a86 : 0xffc15e);
   p.lever.rotation.x += ((mission.power ? 2.2 : 0.3) - p.lever.rotation.x) * ease(8, dt);
@@ -273,11 +277,11 @@ const flash = new THREE.Sprite(glowMat(0x7dffe0)); flash.scale.set(0.22, 0.22, 1
 let kick = 0, sway = 0, bobX = 0, bobY = 0;
 
 /* ---------- screen size, and sharpness that drops before the speed does ---------- */
-let scale = 1, W = 0, H = 0, fov = 59;
+let scale = 1, W = 0, H = 0, fov = 69;
 function resize() {
   W = innerWidth; H = innerHeight;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchOn ? 1.5 : 2) * scale); renderer.setSize(W, H, false);
-  cam.aspect = handCam.aspect = W / H; fov = W < H ? 78 : H < 480 ? 54 : 59;
+  cam.aspect = handCam.aspect = W / H; fov = (W < H ? 86 : H < 480 ? 64 : 69) + save.view;
 }
 addEventListener('resize', resize);
 
@@ -326,8 +330,9 @@ renderer.info.autoReset = false;
 // a pulse just fired: show it leaving the gadget's lens
 function showPulse(o) {
   kick = 1;
-  const b = beams[nextBeam++ % beams.length], hand = save.lefty ? -1 : 1;
-  tmp.set(hand * (inp.aim ? 0.09 : 0.24 * (0.5 + 0.5 * Math.min(1, W / H))), -0.2, -0.95).applyEuler(cam.rotation); b.position.set(me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z);
+  // the gadget is drawn with its own lens, so a wider view needs the beam to start farther out
+  const b = beams[nextBeam++ % beams.length], hand = save.lefty ? -1 : 1, wide = Math.tan(cam.fov * RAD / 2) / Math.tan(59 * RAD / 2);
+  tmp.set(hand * (inp.aim ? 0.09 : 0.24 * (0.5 + 0.5 * Math.min(1, W / H))), -0.2, -0.95); tmp.x *= wide; tmp.y *= wide; tmp.applyEuler(cam.rotation); b.position.set(me.x + tmp.x, me.eye + tmp.y, me.z + tmp.z);
   tmp.set(o.x, o.y, o.z); const l = b.position.distanceTo(tmp); b.lookAt(2 * b.position.x - o.x, 2 * b.position.y - o.y, 2 * b.position.z - o.z); b.scale.set(0.03, 0.03, l);
   b.userData.t = 0; b.visible = true; b.material.opacity = 1; spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, 0x7dffe0);
 }

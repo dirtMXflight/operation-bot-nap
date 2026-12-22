@@ -13,6 +13,21 @@ const ROOM_H = 3.2, TUNNEL_H = 1.1;
 const TALL = { '#': ROOM_H, S: 2.2, C: 1.0, D: 1.0, W: 0.95, B: 2.0, G: 1.9, T: ROOM_H, K: ROOM_H, X: ROOM_H };
 const UP = 0, DOWN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;     // headings on the map
 
+/* ---------- how hard the bots are ----------
+   hurt    energy lost to one static ball          react  seconds before a bot that spots you throws
+   gap     seconds between throws                  speed  how fast static flies, meters a second
+   lead    0 throws at you, 1 throws where you're going
+   notice  how quickly they're sure they saw you   range  how far they see, in meters
+   ears    how far a laser pulse is heard          tough  extra hits to fall asleep
+   ring    seconds in a Lookout's sight before it rings    helpers  most that can come
+   circle  size of the auto-aim circle             time   seconds to beat, for the mission */
+const DIFFS = {
+  spy: { name: 'Spy', rank: 0, say: 'Quiet and clever. Bots are slow to notice you.', hurt: 12, react: 0.9, gap: 1.9, speed: 6.5, lead: 0, notice: 1, range: 13, ears: 6, tough: 0, ring: 2.5, helpers: 2, circle: 1, time: 180 },
+  soldier: { name: 'Soldier', rank: 1, say: 'Sharper bots, one more of them, and an extra job.', hurt: 12, react: 0.75, gap: 1.6, speed: 7.5, lead: 0.4, notice: 1.4, range: 14, ears: 8, tough: 1, ring: 1.8, helpers: 3, circle: 0.85, time: 150 },
+  special: { name: 'Special Forces', rank: 2, say: 'Fast, tough bots. Never let the bell finish ringing.', hurt: 16, react: 0.5, gap: 1.2, speed: 9, lead: 0.8, notice: 1.9, range: 15, ears: 9, tough: 1, ring: 1.5, helpers: 4, circle: 0.67, time: 120 }
+};
+const diff = () => DIFFS[save.diff];
+
 const LEVELS = {
   training: {
     name: 'Training room', face: RIGHT, view: [10.5, 14.5, UP],
@@ -44,7 +59,7 @@ const LEVELS = {
   },
 
   toystore: {
-    name: 'Save the Toy Store', face: UP, view: [15.5, 23.4, UP], target: 180,
+    name: 'Save the Toy Store', face: UP, view: [15.5, 23.4, UP],
     map: [
       '################################',
       '#..............................#',
@@ -82,7 +97,8 @@ const LEVELS = {
       { type: 'sweeper', loop: [[8.5, 11.5], [1.5, 11.5], [1.5, 7.5], [8.5, 7.5]] },
       { type: 'sweeper', loop: [[23.5, 11.5], [23.5, 5.5], [28.5, 5.5], [28.5, 9.5]] },
       { type: 'lookout', loop: [[15.5, 9.5]], face: DOWN },
-      { type: 'sweeper', loop: [[12.5, 1.5], [26.5, 1.5]] }
+      { type: 'sweeper', loop: [[12.5, 1.5], [26.5, 1.5]] },
+      { type: 'lookout', loop: [[26.5, 14.6]], face: LEFT, from: 1 }        // from: the difficulty rank it first shows up on
     ],
     lamps: [[4.5, 25.5], [5, 21.3], [12, 21.3], [20, 21.3], [27.5, 21.3], [9, 17.6], [16, 17.9], [24, 17.6], [6, 14.7], [16, 14.6], [26, 14.7],
       [2.2, 7.4], [7.6, 9.3], [13.5, 7.6], [17, 11], [26.5, 7.4], [25, 11], [4.5, 2], [14, 2], [26, 2]],
@@ -109,10 +125,12 @@ const LEVELS = {
     jobs: [
       { id: 'key', text: 'Find the workshop key', short: 'Find the key', spot: [26.5, 9.5] },
       { id: 'power', text: 'Shut down the bot charging station', short: 'Shut down the charger', spot: [18.5, 10.5] },
-      { id: 'exit', text: 'Get out through the back alley', short: 'Get out the back', spot: [29, 2] }
+      { id: 'photo', from: 1, text: 'Photograph Madame Wideawake’s takeover plan', short: 'Photograph the plan', spot: [7.5, 9.5] },
+      { id: 'exit', text: 'Get out through the back alley', short: 'Get out the back', spot: [29, 2] },
+      { id: 'quiet', from: 2, rule: true, text: 'Never let the alarm bell finish ringing' }
     ],
     brief: 'Madame Wideawake wants every toy in town switched on all night, starting here. The key was last seen on the office desk. Her Lookouts ring a bell for help, so be quick or be quiet.',
-    key: [26.5, 1.25, 8.5], vest: [8.5, 1.0, 5.6], station: [18, 8], bell: [9.2, 1.45, 14.04], pad: [30.3, 14.5], exit: [29, 2, 1.3],
+    key: [26.5, 1.25, 8.5], vest: [8.5, 1.0, 5.6], plan: [8.5, 1.12, 10.5], station: [18, 8], bell: [9.2, 1.45, 14.04], pad: [30.3, 14.5], exit: [29, 2, 1.3],
     hints: [
       { at: [3, 23, 7, 24], keys: 'Press C to sneak. Low crates hide you then.', touch: 'Tap Sneak. Low crates hide you then.' },
       { at: [1, 18.6, 4, 21], keys: 'The play tunnel sneaks past the front counter.', touch: 'The play tunnel sneaks past the front counter.' }
