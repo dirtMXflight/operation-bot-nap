@@ -17,7 +17,7 @@ const emit = (kind, o) => fx.push(Object.assign({ kind }, o));           // soun
 
 function resetRound() {
   fun = funOpen(save.fun) ? save.fun : ''; openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
-  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0, run: RUN.full, running: false, puffed: false, still: 0, hop: 0, hopV: 0 });
+  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0, run: RUN.full, running: false, puffed: false, still: 0, hop: 0, hopV: 0, loud: 0 });
   bots.length = balls.length = fx.length = 0; roundT = 0;
   Object.assign(stats, { pulses: 0, hits: 0, tagged: 0 });
   inp.sneak = inp.run = false; inp.used = { touch: false, mouse: false, keys: false };
@@ -25,12 +25,12 @@ function resetRound() {
   level.bots.filter(b => (b.from || 0) <= diff().rank).forEach(addBot);
 }
 // each kind of bot: hits to fall asleep, walking speed, chasing speed, and how much slower it throws
-const KINDS = { sweeper: { hp: 3, walk: 1.5, chase: 2.5, slow: 1 }, lookout: { hp: 4, walk: 1.6, chase: 2.5, slow: 1 }, roller: { hp: 2, walk: 2.7, chase: 3.9, slow: 1.35 }, hydrant: { hp: 2, walk: 1.5, chase: 3, slow: 1.1 } };
+const KINDS = { sweeper: { hp: 3, walk: 1.5, chase: 2.5, slow: 1 }, lookout: { hp: 4, walk: 1.6, chase: 2.5, slow: 1 }, roller: { hp: 2, walk: 2.7, chase: 3.9, slow: 1.35 }, hydrant: { hp: 2, walk: 1.5, chase: 3, slow: 1.1 }, husher: { hp: 3, walk: 1.4, chase: 3, slow: 1.1 } };
 function addBot(s) {
   const i = bots.length, face = s.face !== undefined ? s.face : 0;
   bots.push({
     id: i, type: s.type, x: s.loop[0][0], z: s.loop[0][1], yaw: face, home: face, post: face, loop: s.loop, leg: 0, ringT: 0, age: 9, hp: KINDS[s.type].hp + diff().tough, mood: s.type === 'hydrant' ? 'hidden' : 'patrol', seen: 0, raid: s.raid || null, on: false,
-    t: 0, path: [], pathT: 0, shot: 1.5, lx: 0, lz: 0, flash: 0, sleepT: 0
+    t: 0, path: [], pathT: 0, shot: 1.5, lx: 0, lz: 0, heard: -9, flash: 0, sleepT: 0
   });
   return bots[i];
 }
@@ -76,6 +76,7 @@ function pickTarget(dt) {
     const sc = a + d * 0.002 - (held ? 2 * RAD : 0);
     if (sc < score) { score = sc; best = b; spot = s; }
   }
+  if (cone > 0 && !best && level.story) { const m = aimByMirror(cone, f); if (m) { best = m.to; spot = m.spot; } }   // nothing straight ahead: look in the mirrors
   if (best) aim.keep = 0.25;
   if (best !== aim.target) aim.grip = 0;
   aim.target = best; aim.spot = spot;
@@ -113,8 +114,13 @@ function moveAgent(dt) {
   const l = level.links && linkAt(Math.floor(me.x), Math.floor(me.z));
   if (l) { me.trip = { l, t: 0, x: me.x, z: me.z, there: false }; me.vx = me.vz = 0; inp.sneak = me.low = false; emit(l.kind, {}); return; }
   // footsteps: walking can be heard, running from farther away, and sneaking not at all
-  const v = Math.hypot(me.vx, me.vz); me.step += v * dt;
-  if (me.step > (me.running ? 2.1 : 1.7)) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : me.running ? RUN.loud : 3.5); } }
+  const v = Math.hypot(me.vx, me.vz), floor = cellAt(Math.floor(me.x), Math.floor(me.z)); me.step += v * dt; me.loud = Math.max(0, me.loud - 7 * dt);
+  if (me.step > (me.running ? 2.1 : 1.7)) {
+    me.step = 0;
+    if (floor === 'Z') { emit('creak', {}); noise(me.x, me.z, me.low ? 3.2 : me.running ? 8 : 6); }
+    else if (floor === 'L') { if (me.running) { emit('step', {}); noise(me.x, me.z, 3); } }
+    else if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : me.running ? RUN.loud : 3.5); }
+  }
 }
 /* ---------- running: a burst of speed from a bar that empties, like the boost in Sky Spangled ----------
    full   seconds of running in a full bar      rest   seconds to fill it again
@@ -166,8 +172,30 @@ const ride = { x: 0, z: 0, yaw: 0, on: false };
 function resetRide() { const b = level.bike; ride.on = false; if (b) [ride.x, ride.z, ride.yaw] = b; }
 function hopOff() { Object.assign(ride, { x: me.x, z: me.z, yaw: me.yaw, on: false }); emit('hopOff', {}); }
 
+/* A noise that carries r meters. Bots with eyes come to look; Hushers have better ears and act on sound alone. */
 function noise(x, z, r) {
-  for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r && floorOf(b.z) === floorOf(z)) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
+  me.loud = Math.max(me.loud, r);
+  for (const b of bots) if (b.type === 'husher') hear(b, x, z, r * (1.2 + 0.15 * diff().rank)); else if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r && floorOf(b.z) === floorOf(z)) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
+}
+
+/* A Husher hears something: the first sound makes it curious, and a second one while it's checking starts the chase.
+   lure: a wind-up mouse, which always fools it and never makes it cross. */
+function hear(b, x, z, reach, lure) {
+  if (b.mood === 'asleep' || Math.hypot(b.x - x, b.z - z) >= reach) return;
+  const again = b.mood === 'curious' && roundT - b.first > 0.5;
+  b.lx = x; b.lz = z; b.lost = 0;
+  if (lure) { if (b.mood !== 'curious') b.t = 0.6; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.first = roundT; return; }
+  b.heard = roundT;
+  if (again) { b.mood = 'chase'; b.t = 0; b.shot = diff().react; emit('alert', { b }); }
+  else if (b.mood === 'patrol' || b.mood === 'search') { b.mood = 'curious'; b.t = 0.4; b.first = roundT; emit('huh', { b }); }
+}
+// chasing by ear: it goes where the last sound came from and throws at that spot, so move on quietly and it misses
+function chaseSound(b, dt) {
+  const d = Math.hypot(b.lx - b.x, b.lz - b.z), open = canSee(b.x, BOT_EYE, b.z, b.lx, 1.2, b.lz); b.lost += dt; b.shot -= dt;
+  if (d > 4.5 || !open) walkTo(b, b.lx, b.lz, KINDS.husher.chase, dt);
+  const off = d > 0.3 ? turnTo(b, Math.atan2(-(b.lx - b.x), -(b.lz - b.z)), open ? 3 : 0, dt) : 0;
+  if (open && off < 0.5 && b.shot <= 0 && roundT - b.heard < 1.4) { throwStatic(b, true); b.shot = diff().gap * KINDS.husher.slow; }
+  if (b.lost > 3) { b.mood = 'search'; b.t = 0; b.home = b.yaw; }
 }
 
 /* ---------- one laser gadget, four settings ----------
@@ -185,7 +213,7 @@ const LASERS = {
 const COOL = 0.34, MICE = 2;
 const gear = { has: ['whisper'], now: 'whisper', mice: MICE, mouse: null, got: 0 };
 const gun = () => LASERS[gear.now];
-function resetGear() { gear.has = level.jobs ? ['whisper'] : Object.keys(LASERS).filter(k => k !== 'hose'); gear.now = 'whisper'; gear.mice = MICE; gear.mouse = null; gear.got = 0; }
+function resetGear() { gear.has = level.jobs ? ['whisper'] : Object.keys(LASERS).filter(k => k !== 'hose'); gear.now = 'whisper'; gear.mice = level.mice || MICE; gear.mouse = null; gear.got = 0; }
 function pickLaser(i) { const id = gear.has[i]; if (id && id !== gear.now) { gear.now = id; me.wait = Math.max(me.wait, 0.25); emit('swap', { id }); } }
 
 // the wind-up mouse rolls ahead of you, then squeaks until the bots nearby come and look
@@ -199,7 +227,8 @@ function updateMouse(dt) {
   m.squeak -= dt;
   if (m.squeak <= 0) {
     m.squeak = 0.8; emit('squeak', {});
-    for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search' || b.mood === 'curious') && Math.hypot(b.x - m.x, b.z - m.z) < 10 && floorOf(b.z) === floorOf(m.z)) { if (b.mood !== 'curious') b.t = 0; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.lx = m.x; b.lz = m.z; }
+    for (const b of bots) if (b.type === 'husher') hear(b, m.x, m.z, 12, true);
+    else if ((b.mood === 'patrol' || b.mood === 'search' || b.mood === 'curious') && Math.hypot(b.x - m.x, b.z - m.z) < 10 && floorOf(b.z) === floorOf(m.z)) { if (b.mood !== 'curious') b.t = 0; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.lx = m.x; b.lz = m.z; }
   }
   if (m.t > 9) { gear.mouse = null; emit('fizz', { x: m.x, y: 0.1, z: m.z }); }
 }
@@ -213,13 +242,15 @@ function shoot() {
   if (aim.target) {                                                     // bend the pulse onto the bot in the circle
     const s = aim.spot, x = s[0] - me.x, y = s[1] - me.eye, z = s[2] - me.z, l = Math.hypot(x, y, z) || 1;
     // but if the crosshair is already on a bot or its power button, the player's own aim wins
-    if (hitBot(d, 60).t === Infinity) d = [x / l, y / l, z / l];
+    const own = trace(d, 60); if (!own.b && !own.lamp) d = [x / l, y / l, z / l];
   }
   const L = gun(); let hit = false; stats.pulses++;
   L.fan.forEach((a, i) => {                                             // each ray of the fan, turned sideways a little
     const c = Math.cos(a * RAD), s = Math.sin(a * RAD), e = [d[0] * c + d[2] * s, d[1], d[2] * c - d[0] * s];
-    const wall = rayWorld(me.x, me.eye, me.z, e[0], e[1], e[2], L.reach), h = hitBot(e, wall), t = Math.min(wall, h.t);
-    emit('zap', { x: me.x + e[0] * t, y: me.eye + e[1] * t, z: me.z + e[2] * t, hit: !!h.b, id: gear.now, first: i === 0, far: t >= L.reach });
+    const h = trace(e, L.reach), end = h.legs[0], t = end.t, one = h.legs.length === 1;
+    emit('zap', { x: end.to[0], y: end.to[1], z: end.to[2], hit: one && !!h.b, id: gear.now, first: i === 0, far: t >= L.reach || !one });
+    h.legs.slice(1).forEach((q, k) => emit('bounce', { from: q.from, x: q.to[0], y: q.to[1], z: q.to[2], hit: k === h.legs.length - 2 && !!(h.b || h.lamp), id: gear.now, first: i === 0 && k === 0 }));
+    if (h.lamp) lightLamp(h.lamp);
     if (h.b) { hit = true; zapBot(h.b, L.push ? false : h.button, L.hit); }
     if (L.push) {                                                       // water shoves bots back and washes static out of the air
       if (h.b) { h.b.x += e[0] * L.push; h.b.z += e[2] * L.push; slide(h.b, BOT_R); }
@@ -229,13 +260,82 @@ function shoot() {
   if (hit) stats.hits++;
   if (state === 'play') noise(me.x, me.z, diff().ears * L.loud);
 }
-function hitBot(d, max) {
+/* ---------- mirrors ----------
+   Where a pulse goes, leg by leg: it stops at a wall, a bot or a story lamp, and bounces off mirrors. */
+const MIRROR_W = 0.6, MIRROR_H = 2.5, LAMP_Y = 1.5, LAMP_R = 0.32, BOUNCES = 4;
+const mirrors = [], lampsNow = [];                                       // this round's mirrors, and the story lamps in play
+const facing = m => [Math.cos(m.a * Math.PI / 4), Math.sin(m.a * Math.PI / 4)];   // the way the glass faces, on the map
+function resetStory() {
+  mirrors.length = lampsNow.length = 0; const s = level.story; if (!s) return;
+  for (const m of s.mirrors) mirrors.push({ x: m.at[0], z: m.at[1], a: m.a, fixed: !!m.fixed, lamp: m.lamp });
+  s.lamps.forEach((q, i) => { if ((q.from || 0) <= diff().rank) lampsNow.push({ i, x: q.at[0], z: q.at[1], stand: q.stand, lit: false, glint: null }); });
+}
+function hitMirror(o, d, max) {
+  let out = null;
+  for (const m of mirrors) {
+    const n = facing(m), k = d[0] * n[0] + d[2] * n[1]; if (Math.abs(k) < 1e-6) continue;
+    const t = ((m.x - o[0]) * n[0] + (m.z - o[2]) * n[1]) / k; if (t < 1e-3 || t >= (out ? out.t : max)) continue;
+    const y = o[1] + d[1] * t, side = (o[0] + d[0] * t - m.x) * -n[1] + (o[2] + d[2] * t - m.z) * n[0];
+    if (Math.abs(side) <= MIRROR_W && y > 0 && y < MIRROR_H) out = { t, d: [d[0] - 2 * k * n[0], d[1], d[2] - 2 * k * n[1]] };
+  }
+  return out;
+}
+function trace(d, reach) {
+  const legs = []; let o = [me.x, me.eye, me.z], left = reach;
+  for (let n = 0; ; n++) {
+    let t = rayWorld(o[0], o[1], o[2], d[0], d[1], d[2], left), lamp = null; const m = mirrors.length && n < BOUNCES ? hitMirror(o, d, t) : null; if (m) t = m.t;
+    const h = hitBot(d, t, o); if (h.b) t = h.t;
+    for (const q of lampsNow) { const u = raySphere(o[0], o[1], o[2], d, q.x, LAMP_Y, q.z, LAMP_R); if (u < t) { t = u; lamp = q; } }
+    const to = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]; legs.push({ from: o, to, t });
+    if (lamp || h.b || !m) return { legs, b: lamp ? null : h.b, button: h.button, lamp };
+    o = to; d = m.d; left -= t;
+  }
+}
+// what something looks like in a mirror: the same spot, flipped to the far side of the glass
+const flip = (m, p) => { const n = facing(m), k = 2 * ((p[0] - m.x) * n[0] + (p[2] - m.z) * n[1]); return [p[0] - k * n[0], p[1], p[2] - k * n[1]]; };
+const toward = p => { const x = p[0] - me.x, y = p[1] - me.eye, z = p[2] - me.z, l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+// where an unlit lamp shows up in the mirrors from here, if it does: through one mirror, or two in a row
+function lampImage(q, ok = () => true) {
+  for (const m of mirrors) {
+    if (Math.hypot(m.x - me.x, m.z - me.z) > 8) continue;
+    for (const k of [null, ...mirrors]) {
+      if (k === m) continue;
+      const p = flip(m, k ? flip(k, [q.x, LAMP_Y, q.z]) : [q.x, LAMP_Y, q.z]), d = toward(p);
+      if (ok(d) && trace(d, 60).lamp === q) return p;
+    }
+  }
+  return null;
+}
+// auto-aim works in mirrors, too: for story lamps, and for bots around a corner
+function aimByMirror(cone, f) {
+  const inside = d => Math.acos(clamp(d[0] * f[0] + d[1] * f[1] + d[2] * f[2], -1, 1)) < cone;
+  for (const q of lampsNow) if (!q.lit) { const p = lampImage(q, inside); if (p) return { to: q, spot: p }; }
+  for (const b of bots) if (b.mood !== 'asleep' && b.mood !== 'hidden') for (const m of mirrors) {
+    if (Math.hypot(m.x - me.x, m.z - me.z) > 12) continue;
+    const p = flip(m, [b.x, 0.8 * botSize(), b.z]), d = toward(p); if (inside(d) && trace(d, AIM_RANGE).b === b) return { to: b, spot: p };
+  }
+  return null;
+}
+function lightLamp(q) {
+  if (q.lit) return;
+  q.lit = true; q.glint = null; const left = lampsNow.filter(p => !p.lit).length; if (aim.target === q) { aim.target = null; aim.keep = 0; }
+  emit('lit', { q, left }); for (const b of bots) if (b.type === 'husher') hear(b, q.stand[0], q.stand[1], 9, true);   // it chimes, and big ears turn
+  if (left) return;
+  mission.power = true; openDoors.add('X'); emit('power', {}); for (const w of level.wave || []) if ((w.from || 0) <= diff().rank) addBot(w).age = 0;
+}
+let glintT = 0;
+function updateStory(dt) {                                               // a few times a second, note which lamps can be seen in a mirror
+  glintT -= dt; if (glintT > 0) return; glintT = 0.12;
+  for (const q of lampsNow) q.glint = q.lit ? null : lampImage(q);
+}
+
+function hitBot(d, max, o = [me.x, me.eye, me.z]) {
   let out = { b: null, t: Infinity, button: false }; const k = botSize();
-  const wall = Math.min(max, rayWorld(me.x, me.eye, me.z, d[0], d[1], d[2], max));
+  const wall = Math.min(max, rayWorld(o[0], o[1], o[2], d[0], d[1], d[2], max));
   for (const b of bots) {
     if (b.mood === 'asleep') continue;
-    const tb = raySphere(me.x, me.eye, me.z, d, b.x, BUTTON_Y * k, b.z, BUTTON_R * k);
-    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(me.x, me.eye, me.z, d, b.x, y * k, b.z, r * k));
+    const tb = raySphere(o[0], o[1], o[2], d, b.x, BUTTON_Y * k, b.z, BUTTON_R * k);
+    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(o[0], o[1], o[2], d, b.x, y * k, b.z, r * k));
     const m = Math.min(t, tb);
     if (m < wall && m < out.t) out = { b, t: m, button: tb <= t };
   }
@@ -269,6 +369,7 @@ function laser(dt) {
 /* ---------- bots ----------
    patrol > curious (?) > chase (!) > search > patrol, and asleep once zapped */
 function botSees(b) {
+  if (b.type === 'husher') return 0;                                     // all ears, no eyes
   if (me.calm > 0 && b.mood !== 'chase') return 0;                       // a moment to look around after sliding down a pole
   const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz);
   if (d > (me.low ? diff().range * 0.6 : diff().range)) return 0;
@@ -288,10 +389,10 @@ function walkTo(b, x, z, speed, dt) {
   if (turnTo(b, Math.atan2(-dx, -dz), 5, dt) < 0.7) { const m = Math.min(d, speed * dt); b.x += dx / (d || 1) * m; b.z += dz / (d || 1) * m; }
   return false;
 }
-function throwStatic(b) {
-  const D = diff(), v = D.speed * (fun === 'moon' ? 0.75 : 1), sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
-  const from = 0.95 * botSize(), ahead = D.lead * Math.hypot(me.x - sx, me.z - sz) / v;           // harder bots throw where you are heading, so weave
-  const dx = me.x + me.vx * ahead - sx, dy = me.eye - 0.25 - from, dz = me.z + me.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
+function throwStatic(b, bySound) {
+  const D = diff(), at = bySound ? { x: b.lx, z: b.lz, vx: 0, vz: 0 } : me, v = D.speed * (fun === 'moon' ? 0.75 : 1), sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
+  const from = 0.95 * botSize(), ahead = D.lead * Math.hypot(at.x - sx, at.z - sz) / v;           // harder bots throw where you are heading, so weave
+  const dx = at.x + at.vx * ahead - sx, dy = me.eye - 0.25 - from, dz = at.z + at.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
   balls.push({ x: sx, y: from, z: sz, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, t: 0 }); emit('throw', { b });
 }
 function updateBot(b, dt) {
@@ -301,6 +402,7 @@ function updateBot(b, dt) {
     if (Math.hypot(me.x - b.x, me.z - b.z) < 2.7 && !me.calm && canSee(b.x, 0.8, b.z, me.x, me.eye, me.z)) { b.mood = 'chase'; b.t = 0; b.seen = 1; b.lost = 0; b.shot = diff().react + 0.4; b.lx = me.x; b.lz = me.z; emit('surprise', { b }); }
     return;
   }
+  if (b.type === 'husher' && Math.hypot(me.x - b.x, me.z - b.z) < 1.05) hear(b, me.x, me.z, 2);   // bumping into one gives you away
   const see = botSees(b);
   if (b.raid) { raidEngine(b, see, dt); return; }
   if (see) { b.seen = Math.min(1, b.seen + see * dt); b.lx = me.x; b.lz = me.z; }
@@ -318,7 +420,8 @@ function updateBot(b, dt) {
   } else if (b.mood === 'search') {
     turnTo(b, b.home + Math.sin(b.t * 1.8) * 1.8, 3, dt);
     if (b.t > 4) { b.mood = 'patrol'; b.seen = 0; b.home = b.post; }
-  } else {
+  } else if (b.type === 'husher') chaseSound(b, dt);
+  else {
     const d = Math.hypot(me.x - b.x, me.z - b.z);
     b.lost = see ? 0 : (b.lost || 0) + dt;
     if (see) turnTo(b, Math.atan2(-(me.x - b.x), -(me.z - b.z)), 4, dt);
@@ -359,18 +462,20 @@ function updateBalls(dt) {
 
 /* ---------- the mission: jobs, doors, the alarm bell ---------- */
 const FRESH = { key: false, power: false, photo: false, robot: false, ask: '', vest: false, bell: 0, bells: 0, helpers: 0, sent: false, rest: 0, call: 0, prompt: '', hints: 0, told: 0, engine: false, warm: 0, hold: false, came: 0, stalled: false, stalls: 0 };
-const mission = Object.assign({}, FRESH), resetMission = () => { Object.assign(mission, FRESH); resetPups(); };
+const mission = Object.assign({}, FRESH), resetMission = () => { Object.assign(mission, FRESH); resetPups(); resetStory(); };
 const jobs = () => (level.jobs || []).filter(j => (j.from || 0) <= diff().rank);
-const jobDone = id => id === 'exit' || id === 'quiet' ? state === 'won' : id === 'pups' ? pups.every(p => p.up) : mission[id];
+const jobDone = id => id === 'exit' || id === 'quiet' ? state === 'won' : id === 'story' ? state === 'won' : id === 'pups' ? pups.every(p => p.up) : id === 'lamps' ? lampsNow.every(q => q.lit) : mission[id];
 const jobNow = () => jobs().find(j => !j.rule && !jobDone(j.id)) || null;
 // where a job is right now, and its line on screen: these change while you wake the pups and guard the engine
 function spotOf(j) {
   if (j.id === 'pups') { const go = p => { const q = findPath(me.x, me.z, p.x, p.z, guideSolid); return q.length || 999; }, left = pups.filter(p => !p.up).map(p => ({ p, d: go(p) })).sort((a, b) => a.d - b.d).map(q => q.p); return left.length ? [left[0].x, left[0].z] : j.spot; }
+  if (j.id === 'lamps') { const far = q => findPath(me.x, me.z, ...q.stand, guideSolid).length || 999, left = lampsNow.filter(q => !q.lit).map(q => [far(q), q.stand]).sort((a, b) => a[0] - b[0]); return left.length ? left[0][1] : j.spot; }
   if (j.id === 'hold') { const b = bots.find(q => q.on && q.mood !== 'asleep'); if (b) return [b.x, b.z]; }
   return j.spot;
 }
 function shortOf(j) {
   if (j.id === 'pups') return j.short + ' (' + pups.filter(p => p.up).length + ' of ' + pups.length + ')';
+  if (j.id === 'lamps') return j.short + ' (' + lampsNow.filter(q => q.lit).length + ' of ' + lampsNow.length + ')';
   if (j.id === 'hold') return mission.stalled ? 'Bot on the engine!' : 'Engine warming up: ' + Math.floor(mission.warm * 100) + '%';
   return j.short;
 }
@@ -450,7 +555,7 @@ function updateMission(dt) {
   tryDoor('K', mission.key, L.words.locked); tryDoor('X', mission.power, L.words.locked2 || 'This door runs on the charging station. Shut it down first.');
   // things to use: one at a time, named on screen
   mission.ask = askNow(has);
-  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', bike: 'Ride the bike', pup: 'Wake the pup', engine: L.words.use, hose: 'Grab the hose', board: 'Climb aboard', '': '' }[mission.ask];
+  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', bike: 'Ride the bike', pup: 'Wake the pup', engine: L.words.use, hose: 'Grab the hose', board: 'Climb aboard', mirror: 'Turn the mirror', story: L.words.use, '': '' }[mission.ask];
   if (inp.use) { inp.use = 0; if (useIt()) return; }
   if (mission.bell) {
     mission.bell = Math.max(0, mission.bell - dt); mission.call -= dt;
@@ -468,6 +573,7 @@ function updateMission(dt) {
     if (gear.now === 'hose' && engineGap(me.x, me.z) > HOSE_REACH) { gear.has = gear.has.filter(k => k !== 'hose'); gear.now = gear.has[gear.has.length - 1]; emit('dropped', {}); }
     return;
   }
+  if (L.story) { updateStory(dt); return; }
   if (near([L.exit[0], L.exit[1]], L.exit[2])) {
     if (jobNow().id === 'exit') { if (mission.robot && Math.hypot(pal.x - me.x, pal.z - me.z) > 3.5) tell('Wait for your robot friend!'); else finishRound(true); }
     else if (roundT > 5) tell('Not yet. Next job: ' + jobNow().short.toLowerCase() + '.');
@@ -478,6 +584,11 @@ const tell = why => { if (roundT > mission.told) { mission.told = roundT + 4; em
 // the one thing within reach that Use would do right now
 function askNow(has) {
   const L = level;
+  if (L.story) {
+    if (!mission.photo && has('photo') && near(L.plan, 1.7)) return 'photo';
+    if (near(L.story.desk, 2) && openDoors.has('X')) { if (jobNow().id === 'story') return 'story'; tell('Not yet. Next job: ' + jobNow().short.toLowerCase() + '.'); return ''; }
+    return mirrorNear() ? 'mirror' : '';
+  }
   if (L.engine) {
     if (pups.some(p => !p.up && near([p.x, p.z], 1.5))) return 'pup';
     if (!mission.photo && has('photo') && near(L.plan, 1.8)) return 'photo';
@@ -491,6 +602,8 @@ function askNow(has) {
   const [sx, sz] = L.station, dx = Math.max(sx - 1 - me.x, me.x - sx - 1, 0), dz = Math.max(sz - 1 - me.z, me.z - sz - 1, 0);
   return mission.bell && near(L.bell, 1.7) ? 'bell' : !mission.power && Math.hypot(dx, dz) < 1.6 && openDoors.has('K') ? 'power' : !mission.photo && has('photo') && near(L.plan, 1.7) ? 'photo' : !mission.robot && has('robot') && near(L.robot, 1.7) && openDoors.has('K') ? 'robot' : L.bike && !ride.on && !me.low && near([ride.x, ride.z], 1.4) ? 'bike' : '';
 }
+// the mirror you can reach. One that has done its job stays put, so nobody turns it away by mistake.
+const mirrorNear = () => mirrors.find(m => !m.fixed && Math.hypot(m.x - me.x, m.z - me.z) < 2.7 && !(m.lamp !== undefined && !lampsNow.some(q => q.i === m.lamp && !q.lit)));
 function grabHose() { if (!gear.has.includes('hose')) gear.has.push('hose'); gear.now = 'hose'; }
 // do it; true when that finished the round
 function useIt() {
@@ -502,6 +615,10 @@ function useIt() {
   else if (ask === 'pup') { const p = pups.find(q => !q.up && near([q.x, q.z], 1.5)); p.up = 1 + pups.filter(q => q.up).length; emit('pup', { p, left: pups.filter(q => !q.up).length }); }
   else if (ask === 'engine') { mission.engine = true; me.energy = 100; grabHose(); emit('engine', {}); }   // the pups top up your energy, too
   else if (ask === 'hose') { grabHose(); emit('swap', { id: 'hose' }); }
+  else if (ask === 'mirror') { const m = mirrorNear(); m.a = (m.a + 1) % 4; glintT = 0; updateStory(0); emit('turn', { m, shows: lampsNow.some(q => q.glint) }); }
+  else if (ask === 'story') {                                            // once upon a time, and everyone nods off, nearest first
+    balls.length = 0; bots.filter(b => b.mood !== 'asleep').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).forEach((b, i) => { b.mood = 'asleep'; b.sleepT = -0.25 * i; }); emit('story', {}); finishRound(true); return true;
+  }
   else if (ask === 'board') { finishRound(true); return true; }
   else if (ask === 'power') {
     mission.power = true; emit('power', {}); stopBell('power');

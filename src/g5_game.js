@@ -61,6 +61,11 @@ Object.assign(SOUND, {
   dash: () => { tone('sawtooth', 160, 420, 0.22, 0.06); tone('sine', 260, 620, 0.2, 0.14); },
   puff: () => tone('sine', 380, 170, 0.35, 0.16),
   boing: () => tone('sine', 190, 330, 0.22, 0.07),
+  creak: () => { tone('sawtooth', 210, 330, 0.16, 0.05); tone('square', 160, 120, 0.12, 0.05, 0.1); },
+  bounce: e => { if (e.first) tone('sine', 2100, 2700, 0.09, 0.12); },
+  turn: e => { tone('triangle', 340, 420, 0.1, 0.16); if (e.shows) [1175, 1568].forEach((f, i) => tone('sine', f, f, 0.2, 0.14, 0.12 + i * 0.09)); },
+  lit: () => [784, 988, 1175, 1568].forEach((f, i) => tone('sine', f, f, 0.5, 0.2, i * 0.09)),
+  story: () => [659, 587, 523, 440, 392, 330, 262].forEach((f, i) => tone('sine', f, f * 0.99, 0.6, 0.2, i * 0.3)),
   land: () => tone('sine', 120, 55, 0.14, 0.26),
   surprise: () => { tone('square', 300, 1200, 0.16, 0.12); tone('triangle', 1400, 900, 0.18, 0.18, 0.14); },
   bark: () => [0, 0.16].forEach(w => { tone('square', 480, 300, 0.09, 0.12, w); tone('triangle', 700, 380, 0.09, 0.2, w); }),
@@ -108,6 +113,8 @@ function hud(dt) {
   put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); });
   put('gun', me.hot ? 'Cooling down' : gun().name + (gear.now === 'hose' ? '' : ' laser'), v => { $('heatT').textContent = v; });
   put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v === 'Fire hose' ? 'Hose' : v; $('bSwap').classList.toggle('ready', !!v); });
+  put('hush', !!level.hush, v => { $('noiseBox').hidden = !v; });
+  if (level.hush) put('noise', Math.round(clamp(me.loud / 9, 0, 1) * 20), v => { $('noise').style.transform = 'scaleX(' + v / 20 + ')'; $('noiseBox').classList.toggle('loud', v > 10); });
   put('mice', level.jobs ? gear.mice : 0, v => { $('miceTag').hidden = !v; $('miceTag').textContent = v + (v === 1 ? ' mouse' : ' mice'); $('bMouse').classList.toggle('ready', !!v); });
   if (level.jobs) { const j = jobNow(); put('left', j ? shortOf(j) : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
   else put('left', bots.filter(b => b.mood !== 'asleep').length, v => { $('left').textContent = v + (v === 1 ? ' bot awake' : ' bots awake'); });
@@ -145,6 +152,9 @@ function playEvents() {
   for (const e of fx) {
     if (SOUND[e.kind]) SOUND[e.kind](e);
     if (e.kind === 'zap') { showPulse(e); if (e.hit) hitT = 0.14; }
+    if (e.kind === 'bounce') { showBounce(e); if (e.hit) hitT = 0.14; }
+    if (e.kind === 'turn' && e.shows) toast('There’s the lamp in the mirror! Zap it.');
+    if (e.kind === 'lit') { spark(e.q.x, LAMP_Y, e.q.z, 3, 0xffd98a); if (e.left) toast('Story lamp lit! ' + e.left + ' more to go.'); }
     if (e.kind === 'fizz') spark(e.x, e.y, e.z, 0.5, 0xb48cff);
     if (e.kind === 'sleep') { spark(e.b.x, 1.4, e.b.z, 1.4, 0x7dffe0); toast(e.button ? 'Power button! Lights out.' : 'Bot asleep'); }
     if (e.kind === 'ouch') { hurtT = 0.9; hurtFrom = [e.x, e.z]; try { if (navigator.vibrate && touchOn) navigator.vibrate(30); } catch (_) {} }
@@ -161,7 +171,7 @@ function playEvents() {
     if (e.kind === 'ready2') toast(level.words.ready);
     if (e.kind === 'locked') toast(e.why);
     if (e.kind === 'door') toast(e.letter === 'K' ? level.words.door : level.words.door2 || 'Alley door open');
-    if (e.kind === 'power') { toast(level.words.power); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
+    if (e.kind === 'power') { toast(level.words.power); if (level.station) spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
     if (e.kind === 'photo') { toast(level.words.acted); spark(level.plan[0], 1.4, level.plan[2], 1.6, 0xdfe8ff); }
     if (e.kind === 'bell') toast(jobs().some(j => j.id === 'quiet') ? 'The bell! Reach the red box ' + bellAt() + ' before it finishes.' : mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box ' + bellAt() + '.' : 'The bell is ringing!');
     if (e.kind === 'bellOff') toast(e.how === 'time' ? 'The bell stopped' : 'Bell off. Nice and quiet.');
@@ -217,7 +227,7 @@ function finishRound(won, why = '') {
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
-    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
+    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.story ? ['Story lamps lit', lampsNow.filter(q => q.lit).length + ' of ' + lampsNow.length] : level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
     ...(fun ? [['Fun mode', FUNS[fun].name + ' (times don’t count)']] : []), ...(opened.length ? [['Fun mode unlocked', opened.join(', ')]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
@@ -236,7 +246,7 @@ for (const id in DIFFS) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.diff = id; b.textContent = DIFFS[id].name; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => setDiff(id)); $('diffRow').append(b);
 }
-for (const id of ['toystore', 'icecream', 'bikeshop', 'firestation', 'training']) {
+for (const id of ['toystore', 'icecream', 'bikeshop', 'firestation', 'library', 'training']) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.level = id; b.textContent = LEVELS[id].short; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => chooseLevel(id)); $('levelRow').append(b);
 }

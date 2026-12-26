@@ -23,6 +23,9 @@ body[data-card]:not([data-card=""]) :is(#hud,.tb,#stick){display:none!important}
 .bar em{display:block;height:100%;transform-origin:0 50%;background:var(--mint)}
 #heatBox em{background:var(--lamp)}
 #runBox em{background:#8fc0ff}
+#noiseBox em{background:#a8ec8f}
+#noiseBox.loud em{background:#ff7a5c}
+@media (max-height:400px){.bar{margin-bottom:2px;font-size:13px}.bar i{height:7px;margin-top:2px}}   /* room for five rows on the smallest phones */
 #energyBox.low em,#heatBox.hot em,#runBox.puffed em{background:var(--hot)}
 #sneakTag{display:inline-block;font-size:15px;padding:1px 9px;border-radius:9px;background:rgba(5,8,28,.65)}
 #tc{position:absolute;top:calc(10px + var(--st));left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;line-height:1.2}

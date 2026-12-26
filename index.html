@@ -39,6 +39,9 @@ body[data-card]:not([data-card=""]) :is(#hud,.tb,#stick){display:none!important}
 .bar em{display:block;height:100%;transform-origin:0 50%;background:var(--mint)}
 #heatBox em{background:var(--lamp)}
 #runBox em{background:#8fc0ff}
+#noiseBox em{background:#a8ec8f}
+#noiseBox.loud em{background:#ff7a5c}
+@media (max-height:400px){.bar{margin-bottom:2px;font-size:13px}.bar i{height:7px;margin-top:2px}}   /* room for five rows on the smallest phones */
 #energyBox.low em,#heatBox.hot em,#runBox.puffed em{background:var(--hot)}
 #sneakTag{display:inline-block;font-size:15px;padding:1px 9px;border-radius:9px;background:rgba(5,8,28,.65)}
 #tc{position:absolute;top:calc(10px + var(--st));left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;line-height:1.2}
@@ -200,6 +203,7 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
     <div class="bar" id="energyBox"><span>Energy <b id="energyN">100</b></span><i><em id="energy"></em></i></div>
     <div class="bar" id="shieldBox" hidden><span>Shield vest</span><i><em id="shield"></em></i></div>
     <div class="bar" id="runBox"><span id="runT">Run</span><i><em id="run"></em></i></div>
+    <div class="bar" id="noiseBox" hidden><span>Noise</span><i><em id="noise"></em></i></div>
     <div class="bar" id="heatBox"><span id="heatT">Laser heat</span><i><em id="heat"></em></i></div>
     <div id="miceTag" hidden></div>
     <div id="sneakTag" hidden>Sneaking</div>
@@ -357,8 +361,9 @@ body.online #lbWon{display:inline-block;margin:4px 0 10px}
    Units are meters and radians. +x is right on the map, +z is down.
    A heading (yaw) of 0 looks up the map, toward -z; turning left is +.
    ====================================================================== */
-const GAME_VERSION = 'v4';
+const GAME_VERSION = 'v5';
 const CHANGELOG = [
+  ['v5', 'Save the Library! The Hushers can\'t see you, but they hear everything. Stay on the rugs, turn the mirrors, bounce your laser around corners to light the story lamps, then start a bedtime story that puts every bot to sleep.'],
   ['v4', 'Run! Hold Shift or X, or tap Run, for a burst of speed. Your laser fires faster too. Beat the target times to open three fun modes: Paint trails, Tiny bots and Moon bounce. On a phone or tablet you can also tilt to aim.'],
   ['v3', 'Save the Fire Station! Slide down the poles, wake the robot fire pups in any order, then grab the hose and guard the fire engine. Watch out for hydrants that are not hydrants. Plus, More games is now a big button.'],
   ['v2', 'Save the Bike Shop! Stop the giant power wheel, hop on a dirt bike and beat the Rollers to the finish line. Plus the new Stargazer laser with a scope.'],
@@ -391,7 +396,7 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 // A plain level name means Spy, so times from before there were difficulties still count.
 function cleanBest(b) {
   const old = b && typeof b === 'object' ? b : {}, out = {};
-  for (const l of ['training', 'toystore', 'icecream', 'bikeshop', 'firestation']) for (const d of ['', '.soldier', '.special']) {
+  for (const l of ['training', 'toystore', 'icecream', 'bikeshop', 'firestation', 'library']) for (const d of ['', '.soldier', '.special']) {
     const s = old[l + d]; if (!s || typeof s !== 'object') continue;
     out[l + d] = {}; for (const k of ['touch', 'mouse', 'keys']) if (s[k] > 0 && isFinite(s[k])) out[l + d][k] = +s[k];
   }
@@ -402,7 +407,7 @@ try {
   if (s && typeof s === 'object') {
     if (['auto', 'touch', 'laptop'].includes(s.ctl)) save.ctl = s.ctl;
     if (s.view >= -10 && s.view <= 16) save.view = +s.view;
-    if (['toystore', 'icecream', 'bikeshop', 'firestation', 'training'].includes(s.level)) save.level = s.level;
+    if (['toystore', 'icecream', 'bikeshop', 'firestation', 'library', 'training'].includes(s.level)) save.level = s.level;
     if (['spy', 'soldier', 'special'].includes(s.diff)) save.diff = s.diff;
     if (['turn', 'slide'].includes(s.stick)) save.stick = s.stick;
     if (s.assist >= 0 && s.assist <= 150) save.assist = +s.assist;
@@ -437,6 +442,7 @@ const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(sa
      Q  bike on a stand, always two letters side by side (low)
      J  stack of tires (tall)    Y  hay bale (low)
      M  bunk bed, always two letters side by side (tall)
+     L  rug: quiet to walk on     Z  creaky boards: loud, even sneaking   E  a mirror on a stand
      R  the fire engine (tall)   U  fire hydrant (low)     V  low wall around a roof
      P  the agent's starting spot                         .  floor
    ====================================================================== */
@@ -855,6 +861,97 @@ const LEVELS = {
       { at: [2, 2, 5, 6], keys: 'Walk to the pole to slide down.', touch: 'Walk to the pole to slide down.' },
       { at: [11, 13, 20, 17], keys: 'The pups can be woken in any order.', touch: 'The pups can be woken in any order.' }
     ]
+  },
+
+  /* The library plays by ear. Its Hushers have no eyes, only huge ears, so what matters is how loud you are: rugs are
+     quiet, bare boards aren't, and creaky boards squeak even when you sneak. The goal is light: laser pulses bounce off
+     `story.mirrors`, and each story lamp sits around a corner that only a turned mirror can reach. */
+  library: {
+    name: 'Save the Library', short: 'Library', number: 5, face: RIGHT, view: [9, 22.6, UP], hush: true, mice: 4,
+    map: [
+      '################################',
+      '##LLLLLLE#############ELLLLLLLE#',
+      '########V#############V#######L#',
+      '###...ZZL.............L..CC.B#L#',
+      '###...ZZL.............L......#L#',
+      '###SSSSSL.............L.SSSS.#L#',
+      '###.....L.............L.....B#L#',
+      '###.....LLLLLLLLLLLLLLL......#L#',
+      '###SSSSS..LZ........EL..SSSSS###',
+      '###.......LZ########.L.......###',
+      '###......SLZ#LLLLLL#.L.......###',
+      '###SSSSS.SL.#LLDDLL#.L.SSSS..###',
+      '#L#......SL.#LLLLLL#ZL.......###',
+      '#L#......SL.#LLLLLL#ZL....ZZZVE#',
+      '#L#SSSSS..L.#LLLLLL#ZL.......#L#',
+      '#L#.......L.###XX###.L..SSSSS#L#',
+      '#L#.......LE.........L.......#L#',
+      '#L#.......LLLLLLLLLLLL..SSS..#L#',
+      '#EVZZZ..L.....ZZZZ.........CC#L#',
+      '###.....L.....ZZZZ....SSS....#L#',
+      '###.....LL.WW................###',
+      '###WWW..LL........WW.......C.###',
+      '###.....LL.WW.........SSS..C.###',
+      '###.....LL...................###',
+      '########..####..###..........###',
+      '#.....C.....C.....##V###########',
+      '#.P...............##ELLLLLLLL###',
+      '################################'
+    ],
+    bots: [
+      { type: 'husher', loop: [[10.5, 7.5], [21.5, 7.5], [21.5, 17.5], [10.5, 17.5]] },
+      { type: 'husher', loop: [[4.5, 7.5], [4.5, 12.5], [8.5, 14.5], [8.5, 9.5]] },
+      { type: 'husher', loop: [[24.5, 9.8], [27.5, 9.8], [27.5, 16.5], [23.5, 16.5]] },
+      { type: 'sweeper', loop: [[26.5, 20.2], [17.5, 20.2], [17.5, 23.4], [26.5, 23.4]] },
+      { type: 'sweeper', loop: [[12.5, 4.5], [19.5, 4.5]] },
+      { type: 'husher', loop: [[6.5, 19.7], [6.5, 23.2], [14.5, 23.2], [14.5, 20.5]], from: 1 },
+      { type: 'husher', loop: [[23.5, 4.2], [27.5, 7.3]], from: 1 },
+      { type: 'lookout', loop: [[16.5, 5.5]], face: DOWN, from: 2 }
+    ],
+    lamps: [[4, 25.6], [11, 26], [16.4, 25.6], [4.6, 3.7], [9.4, 5.6], [4.6, 9.8], [5.6, 12.8], [5, 16.4], [6.8, 20], [9, 22.2], [15.8, 18.4], [15.8, 21.6], [15.6, 5], [12, 7.4], [19.8, 8.6], [21, 11], [21.4, 16.8], [10.6, 12.4],
+      [24.4, 4.2], [26.4, 7], [25.2, 9.6], [27.6, 13], [25, 14], [27.4, 16.4], [22.8, 20.7], [27, 23.4], [21, 23.6], [16, 12.6]],
+    zones: [
+      { name: 'front hall', at: [0, 24.5, 18.5, 28], colors: [0xc9b79c, 0xbfac90, 0x3f2f4c, 0x6b4a6e, 0xffd27a, 0xe3d2c4] },
+      { name: 'story room', at: [12, 9, 20, 15.95], colors: [0x7a5aa8, 0x7a5aa8, 0x3a2a5c, 0x5a4aa0, 0xffd45e, 0xb8a4e4] },
+      { name: 'stacks', at: [0, 0, 9.5, 19], colors: [0xb58a62, 0xaa8059, 0x3b2f4a, 0x3f7f78, 0xffd27a, 0xb4d0c0] },
+      { name: 'picture books', at: [22, 0, 32, 12.5], colors: [0xc99a6c, 0xbf9062, 0x4b3f7c, 0xd9774f, 0xfff0c4, 0xd9b48e] },
+      { name: 'reading room', at: [0, 0, 32, 28], colors: [0xb98f68, 0xae855f, 0x33305a, 0x4a5fa8, 0xffd27a, 0xb6c2e6] }
+    ],
+    windows: [[4, 26.98, 2], [9, 26.98, 2], [15, 26.98, 2], [1.02, 25.9, 1]],
+    signs: [
+      { t: 'Shhh! Quiet please', x: 11.6, y: 2.6, z: 25.03, face: DOWN, w: 2.8, col: '#ffd45e' },
+      { t: 'Story Room', x: 16, y: 2.72, z: 16.03, face: DOWN, w: 2.6, col: '#ffd45e' },
+      { t: 'Stacks', x: 5, y: 2.6, z: 3.03, face: DOWN, w: 1.6, col: '#9af0d0' },
+      { t: 'Picture books', x: 26, y: 2.6, z: 3.03, face: DOWN, w: 2.2, col: '#ffb38a' },
+      { t: 'Library', x: 15.5, y: 2.72, z: 3.03, face: DOWN, w: 3, col: '#b9c8ff' }
+    ],
+    /* mirrors: a is which way the glass faces, in eighths of a turn. fixed ones can't be turned.
+       lamps: where each one hides, and stand, the spot to turn its mirror and zap from */
+    story: {
+      desk: [16, 11.5],
+      mirrors: [{ at: [8.5, 1.5], a: 1, lamp: 0 }, { at: [1.5, 18.5], a: 2, lamp: 1 }, { at: [30.5, 13.5], a: 1, lamp: 2 }, { at: [22.5, 1.5], a: 3, lamp: 3 }, { at: [30.5, 1.5], a: 3, fixed: true }, { at: [20.5, 26.5], a: 2, lamp: 4 },
+        { at: [11.5, 16.5], a: 1 }, { at: [20.5, 8.5], a: 3 }],
+      lamps: [{ at: [2.5, 1.5], stand: [8.5, 3.6] }, { at: [1.5, 12.5], stand: [3.6, 18.5] }, { at: [30.5, 19.5], stand: [28.4, 13.5] }, { at: [30.5, 7.5], stand: [22.5, 3.6] }, { at: [28.5, 26.5], stand: [20.5, 24.4], from: 2 }]
+    },
+    jobs: [
+      { id: 'lamps', text: 'Light every story lamp by bouncing your laser off the mirrors', short: 'Light the lamps', spot: [8.5, 3.6] },
+      { id: 'photo', from: 1, text: 'Rescue the very first storybook', short: 'Rescue the storybook', spot: [27.4, 4.5] },
+      { id: 'story', text: 'Start the bedtime story in the Story Room', short: 'Start the story', spot: [16, 13] }
+    ],
+    brief: 'Madame Wideawake switched off the story lamps, so nobody gets a bedtime story. Her Hushers can’t see a thing, but they hear everything. Stay on the rugs or sneak. Turn the mirrors, bounce your laser around the corners and light the lamps. Then one good story will put every bot to sleep.',
+    vest: [6.5, 1.0, 6.6], plan: [26.5, 1.12, 3.5], book: true, outro: 3200,
+    gear: [{ laser: 'stargazer', at: [5.6, 1.0, 23.2] }, { laser: 'popcorn', at: [25.4, 1.0, 12.5] }],
+    // opening the Story Room wakes the night shift
+    wave: [{ type: 'husher', loop: [[13.5, 17.6], [18.5, 17.6]], face: UP, from: 1 }, { type: 'sweeper', loop: [[12.5, 21.5], [20.5, 20]], face: UP, from: 2 }],
+    words: {
+      saved: 'The Library is saved!', savedLead: 'Once upon a time... and every last bot nodded off. They will shelve books in the morning.',
+      act: 'Take the storybook', acted: 'Got the very first storybook!', use: 'Start the story', power: 'All lamps lit! The Story Room is open.', locked2: 'The Story Room opens when every story lamp is lit.'
+    },
+    hints: [
+      { at: [1, 25, 6, 27], keys: 'Hushers can’t see you, but they hear you. C sneaks.', touch: 'Hushers can’t see you, but they hear you. Tap Sneak.' },
+      { at: [8, 18, 10, 24], keys: 'Red rugs are quiet. Creaky boards are not!', touch: 'Red rugs are quiet. Creaky boards are not!' },
+      { at: [10, 20, 22, 24], keys: 'A wind-up mouse (G) fools big ears every time.', touch: 'A wind-up mouse fools big ears every time.' }
+    ]
   }
 };
 
@@ -866,9 +963,9 @@ const cellAt = (cx, cz) => { if (cz < 0 || cz >= MAP_H || cx < 0 || cx >= MAP_W)
 // poles and ladders: step on one end and you come out at the other. Bots stay on their own floor and walk around them.
 const linkAt = (cx, cz) => (level.links || []).find(l => Math.floor(l.from[0]) === cx && Math.floor(l.from[1]) === cz);
 const floorOf = z => (level.floors || []).filter(f => z > f).length;
-const solidAt = (cx, cz) => cellAt(cx, cz) in TALL || !!(level.links && linkAt(cx, cz));
+const solidAt = (cx, cz) => { const c = cellAt(cx, cz); return c in TALL || c === 'E' || !!(level.links && linkAt(cx, cz)); };   // a mirror is solid to walk into, but lines of sight and lasers treat it as glass
 // what blocks the agent: like the bots, except that the agent fits in a tunnel
-const blocksAgent = (cx, cz) => { const c = cellAt(cx, cz); return c !== 'T' && c in TALL; };
+const blocksAgent = (cx, cz) => { const c = cellAt(cx, cz); return c !== 'T' && (c in TALL || c === 'E'); };
 const inTunnel = (x, z, r) => { for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) if (cellAt(cx, cz) === 'T') return true; return false; };
 const zoneAt = (x, z) => level.zones.find(q => x >= q.at[0] && z >= q.at[1] && x < q.at[2] && z < q.at[3]) || null;
 
@@ -934,7 +1031,7 @@ function findPath(ax, az, bx, bz, solid = solidAt) {
   return out.reverse();
 }
 // the agent's own way through: locked doors count as open, because the pointer leads up to them
-const guideSolid = (cx, cz) => { const c = cellAt(cx, cz); return c in TALL && c !== 'K' && c !== 'X'; };
+const guideSolid = (cx, cz) => { const c = cellAt(cx, cz); return (c in TALL || c === 'E') && c !== 'K' && c !== 'X'; };
 
 /* ======================================================================
    Part 2: controls. Everything ends up in one place, `inp`, so the game
@@ -1220,7 +1317,7 @@ const emit = (kind, o) => fx.push(Object.assign({ kind }, o));           // soun
 
 function resetRound() {
   fun = funOpen(save.fun) ? save.fun : ''; openDoors.clear(); let px = 1, pz = 1; level.map.forEach((r, z) => { const x = r.indexOf('P'); if (x >= 0) { px = x; pz = z; } });
-  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0, run: RUN.full, running: false, puffed: false, still: 0, hop: 0, hopV: 0 });
+  Object.assign(me, { x: px + 0.5, z: pz + 0.5, vx: 0, vz: 0, yaw: level.face, pitch: 0, eye: 1.6, energy: 100, shield: 0, heat: 0, hot: false, wait: 0, step: 0, trip: null, calm: 0, run: RUN.full, running: false, puffed: false, still: 0, hop: 0, hopV: 0, loud: 0 });
   bots.length = balls.length = fx.length = 0; roundT = 0;
   Object.assign(stats, { pulses: 0, hits: 0, tagged: 0 });
   inp.sneak = inp.run = false; inp.used = { touch: false, mouse: false, keys: false };
@@ -1228,12 +1325,12 @@ function resetRound() {
   level.bots.filter(b => (b.from || 0) <= diff().rank).forEach(addBot);
 }
 // each kind of bot: hits to fall asleep, walking speed, chasing speed, and how much slower it throws
-const KINDS = { sweeper: { hp: 3, walk: 1.5, chase: 2.5, slow: 1 }, lookout: { hp: 4, walk: 1.6, chase: 2.5, slow: 1 }, roller: { hp: 2, walk: 2.7, chase: 3.9, slow: 1.35 }, hydrant: { hp: 2, walk: 1.5, chase: 3, slow: 1.1 } };
+const KINDS = { sweeper: { hp: 3, walk: 1.5, chase: 2.5, slow: 1 }, lookout: { hp: 4, walk: 1.6, chase: 2.5, slow: 1 }, roller: { hp: 2, walk: 2.7, chase: 3.9, slow: 1.35 }, hydrant: { hp: 2, walk: 1.5, chase: 3, slow: 1.1 }, husher: { hp: 3, walk: 1.4, chase: 3, slow: 1.1 } };
 function addBot(s) {
   const i = bots.length, face = s.face !== undefined ? s.face : 0;
   bots.push({
     id: i, type: s.type, x: s.loop[0][0], z: s.loop[0][1], yaw: face, home: face, post: face, loop: s.loop, leg: 0, ringT: 0, age: 9, hp: KINDS[s.type].hp + diff().tough, mood: s.type === 'hydrant' ? 'hidden' : 'patrol', seen: 0, raid: s.raid || null, on: false,
-    t: 0, path: [], pathT: 0, shot: 1.5, lx: 0, lz: 0, flash: 0, sleepT: 0
+    t: 0, path: [], pathT: 0, shot: 1.5, lx: 0, lz: 0, heard: -9, flash: 0, sleepT: 0
   });
   return bots[i];
 }
@@ -1279,6 +1376,7 @@ function pickTarget(dt) {
     const sc = a + d * 0.002 - (held ? 2 * RAD : 0);
     if (sc < score) { score = sc; best = b; spot = s; }
   }
+  if (cone > 0 && !best && level.story) { const m = aimByMirror(cone, f); if (m) { best = m.to; spot = m.spot; } }   // nothing straight ahead: look in the mirrors
   if (best) aim.keep = 0.25;
   if (best !== aim.target) aim.grip = 0;
   aim.target = best; aim.spot = spot;
@@ -1316,8 +1414,13 @@ function moveAgent(dt) {
   const l = level.links && linkAt(Math.floor(me.x), Math.floor(me.z));
   if (l) { me.trip = { l, t: 0, x: me.x, z: me.z, there: false }; me.vx = me.vz = 0; inp.sneak = me.low = false; emit(l.kind, {}); return; }
   // footsteps: walking can be heard, running from farther away, and sneaking not at all
-  const v = Math.hypot(me.vx, me.vz); me.step += v * dt;
-  if (me.step > (me.running ? 2.1 : 1.7)) { me.step = 0; if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : me.running ? RUN.loud : 3.5); } }
+  const v = Math.hypot(me.vx, me.vz), floor = cellAt(Math.floor(me.x), Math.floor(me.z)); me.step += v * dt; me.loud = Math.max(0, me.loud - 7 * dt);
+  if (me.step > (me.running ? 2.1 : 1.7)) {
+    me.step = 0;
+    if (floor === 'Z') { emit('creak', {}); noise(me.x, me.z, me.low ? 3.2 : me.running ? 8 : 6); }
+    else if (floor === 'L') { if (me.running) { emit('step', {}); noise(me.x, me.z, 3); } }
+    else if (!me.low) { emit(ride.on ? 'purr' : 'step', {}); noise(me.x, me.z, ride.on ? 8 : me.running ? RUN.loud : 3.5); }
+  }
 }
 /* ---------- running: a burst of speed from a bar that empties, like the boost in Sky Spangled ----------
    full   seconds of running in a full bar      rest   seconds to fill it again
@@ -1369,8 +1472,30 @@ const ride = { x: 0, z: 0, yaw: 0, on: false };
 function resetRide() { const b = level.bike; ride.on = false; if (b) [ride.x, ride.z, ride.yaw] = b; }
 function hopOff() { Object.assign(ride, { x: me.x, z: me.z, yaw: me.yaw, on: false }); emit('hopOff', {}); }
 
+/* A noise that carries r meters. Bots with eyes come to look; Hushers have better ears and act on sound alone. */
 function noise(x, z, r) {
-  for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r && floorOf(b.z) === floorOf(z)) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
+  me.loud = Math.max(me.loud, r);
+  for (const b of bots) if (b.type === 'husher') hear(b, x, z, r * (1.2 + 0.15 * diff().rank)); else if ((b.mood === 'patrol' || b.mood === 'search') && Math.hypot(b.x - x, b.z - z) < r && floorOf(b.z) === floorOf(z)) { b.mood = 'curious'; b.t = 0; b.lx = x; b.lz = z; b.seen = Math.max(b.seen, 0.35); }
+}
+
+/* A Husher hears something: the first sound makes it curious, and a second one while it's checking starts the chase.
+   lure: a wind-up mouse, which always fools it and never makes it cross. */
+function hear(b, x, z, reach, lure) {
+  if (b.mood === 'asleep' || Math.hypot(b.x - x, b.z - z) >= reach) return;
+  const again = b.mood === 'curious' && roundT - b.first > 0.5;
+  b.lx = x; b.lz = z; b.lost = 0;
+  if (lure) { if (b.mood !== 'curious') b.t = 0.6; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.first = roundT; return; }
+  b.heard = roundT;
+  if (again) { b.mood = 'chase'; b.t = 0; b.shot = diff().react; emit('alert', { b }); }
+  else if (b.mood === 'patrol' || b.mood === 'search') { b.mood = 'curious'; b.t = 0.4; b.first = roundT; emit('huh', { b }); }
+}
+// chasing by ear: it goes where the last sound came from and throws at that spot, so move on quietly and it misses
+function chaseSound(b, dt) {
+  const d = Math.hypot(b.lx - b.x, b.lz - b.z), open = canSee(b.x, BOT_EYE, b.z, b.lx, 1.2, b.lz); b.lost += dt; b.shot -= dt;
+  if (d > 4.5 || !open) walkTo(b, b.lx, b.lz, KINDS.husher.chase, dt);
+  const off = d > 0.3 ? turnTo(b, Math.atan2(-(b.lx - b.x), -(b.lz - b.z)), open ? 3 : 0, dt) : 0;
+  if (open && off < 0.5 && b.shot <= 0 && roundT - b.heard < 1.4) { throwStatic(b, true); b.shot = diff().gap * KINDS.husher.slow; }
+  if (b.lost > 3) { b.mood = 'search'; b.t = 0; b.home = b.yaw; }
 }
 
 /* ---------- one laser gadget, four settings ----------
@@ -1388,7 +1513,7 @@ const LASERS = {
 const COOL = 0.34, MICE = 2;
 const gear = { has: ['whisper'], now: 'whisper', mice: MICE, mouse: null, got: 0 };
 const gun = () => LASERS[gear.now];
-function resetGear() { gear.has = level.jobs ? ['whisper'] : Object.keys(LASERS).filter(k => k !== 'hose'); gear.now = 'whisper'; gear.mice = MICE; gear.mouse = null; gear.got = 0; }
+function resetGear() { gear.has = level.jobs ? ['whisper'] : Object.keys(LASERS).filter(k => k !== 'hose'); gear.now = 'whisper'; gear.mice = level.mice || MICE; gear.mouse = null; gear.got = 0; }
 function pickLaser(i) { const id = gear.has[i]; if (id && id !== gear.now) { gear.now = id; me.wait = Math.max(me.wait, 0.25); emit('swap', { id }); } }
 
 // the wind-up mouse rolls ahead of you, then squeaks until the bots nearby come and look
@@ -1402,7 +1527,8 @@ function updateMouse(dt) {
   m.squeak -= dt;
   if (m.squeak <= 0) {
     m.squeak = 0.8; emit('squeak', {});
-    for (const b of bots) if ((b.mood === 'patrol' || b.mood === 'search' || b.mood === 'curious') && Math.hypot(b.x - m.x, b.z - m.z) < 10 && floorOf(b.z) === floorOf(m.z)) { if (b.mood !== 'curious') b.t = 0; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.lx = m.x; b.lz = m.z; }
+    for (const b of bots) if (b.type === 'husher') hear(b, m.x, m.z, 12, true);
+    else if ((b.mood === 'patrol' || b.mood === 'search' || b.mood === 'curious') && Math.hypot(b.x - m.x, b.z - m.z) < 10 && floorOf(b.z) === floorOf(m.z)) { if (b.mood !== 'curious') b.t = 0; b.mood = 'curious'; b.t = Math.min(b.t, 2); b.lx = m.x; b.lz = m.z; }
   }
   if (m.t > 9) { gear.mouse = null; emit('fizz', { x: m.x, y: 0.1, z: m.z }); }
 }
@@ -1416,13 +1542,15 @@ function shoot() {
   if (aim.target) {                                                     // bend the pulse onto the bot in the circle
     const s = aim.spot, x = s[0] - me.x, y = s[1] - me.eye, z = s[2] - me.z, l = Math.hypot(x, y, z) || 1;
     // but if the crosshair is already on a bot or its power button, the player's own aim wins
-    if (hitBot(d, 60).t === Infinity) d = [x / l, y / l, z / l];
+    const own = trace(d, 60); if (!own.b && !own.lamp) d = [x / l, y / l, z / l];
   }
   const L = gun(); let hit = false; stats.pulses++;
   L.fan.forEach((a, i) => {                                             // each ray of the fan, turned sideways a little
     const c = Math.cos(a * RAD), s = Math.sin(a * RAD), e = [d[0] * c + d[2] * s, d[1], d[2] * c - d[0] * s];
-    const wall = rayWorld(me.x, me.eye, me.z, e[0], e[1], e[2], L.reach), h = hitBot(e, wall), t = Math.min(wall, h.t);
-    emit('zap', { x: me.x + e[0] * t, y: me.eye + e[1] * t, z: me.z + e[2] * t, hit: !!h.b, id: gear.now, first: i === 0, far: t >= L.reach });
+    const h = trace(e, L.reach), end = h.legs[0], t = end.t, one = h.legs.length === 1;
+    emit('zap', { x: end.to[0], y: end.to[1], z: end.to[2], hit: one && !!h.b, id: gear.now, first: i === 0, far: t >= L.reach || !one });
+    h.legs.slice(1).forEach((q, k) => emit('bounce', { from: q.from, x: q.to[0], y: q.to[1], z: q.to[2], hit: k === h.legs.length - 2 && !!(h.b || h.lamp), id: gear.now, first: i === 0 && k === 0 }));
+    if (h.lamp) lightLamp(h.lamp);
     if (h.b) { hit = true; zapBot(h.b, L.push ? false : h.button, L.hit); }
     if (L.push) {                                                       // water shoves bots back and washes static out of the air
       if (h.b) { h.b.x += e[0] * L.push; h.b.z += e[2] * L.push; slide(h.b, BOT_R); }
@@ -1432,13 +1560,82 @@ function shoot() {
   if (hit) stats.hits++;
   if (state === 'play') noise(me.x, me.z, diff().ears * L.loud);
 }
-function hitBot(d, max) {
+/* ---------- mirrors ----------
+   Where a pulse goes, leg by leg: it stops at a wall, a bot or a story lamp, and bounces off mirrors. */
+const MIRROR_W = 0.6, MIRROR_H = 2.5, LAMP_Y = 1.5, LAMP_R = 0.32, BOUNCES = 4;
+const mirrors = [], lampsNow = [];                                       // this round's mirrors, and the story lamps in play
+const facing = m => [Math.cos(m.a * Math.PI / 4), Math.sin(m.a * Math.PI / 4)];   // the way the glass faces, on the map
+function resetStory() {
+  mirrors.length = lampsNow.length = 0; const s = level.story; if (!s) return;
+  for (const m of s.mirrors) mirrors.push({ x: m.at[0], z: m.at[1], a: m.a, fixed: !!m.fixed, lamp: m.lamp });
+  s.lamps.forEach((q, i) => { if ((q.from || 0) <= diff().rank) lampsNow.push({ i, x: q.at[0], z: q.at[1], stand: q.stand, lit: false, glint: null }); });
+}
+function hitMirror(o, d, max) {
+  let out = null;
+  for (const m of mirrors) {
+    const n = facing(m), k = d[0] * n[0] + d[2] * n[1]; if (Math.abs(k) < 1e-6) continue;
+    const t = ((m.x - o[0]) * n[0] + (m.z - o[2]) * n[1]) / k; if (t < 1e-3 || t >= (out ? out.t : max)) continue;
+    const y = o[1] + d[1] * t, side = (o[0] + d[0] * t - m.x) * -n[1] + (o[2] + d[2] * t - m.z) * n[0];
+    if (Math.abs(side) <= MIRROR_W && y > 0 && y < MIRROR_H) out = { t, d: [d[0] - 2 * k * n[0], d[1], d[2] - 2 * k * n[1]] };
+  }
+  return out;
+}
+function trace(d, reach) {
+  const legs = []; let o = [me.x, me.eye, me.z], left = reach;
+  for (let n = 0; ; n++) {
+    let t = rayWorld(o[0], o[1], o[2], d[0], d[1], d[2], left), lamp = null; const m = mirrors.length && n < BOUNCES ? hitMirror(o, d, t) : null; if (m) t = m.t;
+    const h = hitBot(d, t, o); if (h.b) t = h.t;
+    for (const q of lampsNow) { const u = raySphere(o[0], o[1], o[2], d, q.x, LAMP_Y, q.z, LAMP_R); if (u < t) { t = u; lamp = q; } }
+    const to = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]; legs.push({ from: o, to, t });
+    if (lamp || h.b || !m) return { legs, b: lamp ? null : h.b, button: h.button, lamp };
+    o = to; d = m.d; left -= t;
+  }
+}
+// what something looks like in a mirror: the same spot, flipped to the far side of the glass
+const flip = (m, p) => { const n = facing(m), k = 2 * ((p[0] - m.x) * n[0] + (p[2] - m.z) * n[1]); return [p[0] - k * n[0], p[1], p[2] - k * n[1]]; };
+const toward = p => { const x = p[0] - me.x, y = p[1] - me.eye, z = p[2] - me.z, l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+// where an unlit lamp shows up in the mirrors from here, if it does: through one mirror, or two in a row
+function lampImage(q, ok = () => true) {
+  for (const m of mirrors) {
+    if (Math.hypot(m.x - me.x, m.z - me.z) > 8) continue;
+    for (const k of [null, ...mirrors]) {
+      if (k === m) continue;
+      const p = flip(m, k ? flip(k, [q.x, LAMP_Y, q.z]) : [q.x, LAMP_Y, q.z]), d = toward(p);
+      if (ok(d) && trace(d, 60).lamp === q) return p;
+    }
+  }
+  return null;
+}
+// auto-aim works in mirrors, too: for story lamps, and for bots around a corner
+function aimByMirror(cone, f) {
+  const inside = d => Math.acos(clamp(d[0] * f[0] + d[1] * f[1] + d[2] * f[2], -1, 1)) < cone;
+  for (const q of lampsNow) if (!q.lit) { const p = lampImage(q, inside); if (p) return { to: q, spot: p }; }
+  for (const b of bots) if (b.mood !== 'asleep' && b.mood !== 'hidden') for (const m of mirrors) {
+    if (Math.hypot(m.x - me.x, m.z - me.z) > 12) continue;
+    const p = flip(m, [b.x, 0.8 * botSize(), b.z]), d = toward(p); if (inside(d) && trace(d, AIM_RANGE).b === b) return { to: b, spot: p };
+  }
+  return null;
+}
+function lightLamp(q) {
+  if (q.lit) return;
+  q.lit = true; q.glint = null; const left = lampsNow.filter(p => !p.lit).length; if (aim.target === q) { aim.target = null; aim.keep = 0; }
+  emit('lit', { q, left }); for (const b of bots) if (b.type === 'husher') hear(b, q.stand[0], q.stand[1], 9, true);   // it chimes, and big ears turn
+  if (left) return;
+  mission.power = true; openDoors.add('X'); emit('power', {}); for (const w of level.wave || []) if ((w.from || 0) <= diff().rank) addBot(w).age = 0;
+}
+let glintT = 0;
+function updateStory(dt) {                                               // a few times a second, note which lamps can be seen in a mirror
+  glintT -= dt; if (glintT > 0) return; glintT = 0.12;
+  for (const q of lampsNow) q.glint = q.lit ? null : lampImage(q);
+}
+
+function hitBot(d, max, o = [me.x, me.eye, me.z]) {
   let out = { b: null, t: Infinity, button: false }; const k = botSize();
-  const wall = Math.min(max, rayWorld(me.x, me.eye, me.z, d[0], d[1], d[2], max));
+  const wall = Math.min(max, rayWorld(o[0], o[1], o[2], d[0], d[1], d[2], max));
   for (const b of bots) {
     if (b.mood === 'asleep') continue;
-    const tb = raySphere(me.x, me.eye, me.z, d, b.x, BUTTON_Y * k, b.z, BUTTON_R * k);
-    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(me.x, me.eye, me.z, d, b.x, y * k, b.z, r * k));
+    const tb = raySphere(o[0], o[1], o[2], d, b.x, BUTTON_Y * k, b.z, BUTTON_R * k);
+    let t = Infinity; for (const [y, r] of BOT_PARTS) t = Math.min(t, raySphere(o[0], o[1], o[2], d, b.x, y * k, b.z, r * k));
     const m = Math.min(t, tb);
     if (m < wall && m < out.t) out = { b, t: m, button: tb <= t };
   }
@@ -1472,6 +1669,7 @@ function laser(dt) {
 /* ---------- bots ----------
    patrol > curious (?) > chase (!) > search > patrol, and asleep once zapped */
 function botSees(b) {
+  if (b.type === 'husher') return 0;                                     // all ears, no eyes
   if (me.calm > 0 && b.mood !== 'chase') return 0;                       // a moment to look around after sliding down a pole
   const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz);
   if (d > (me.low ? diff().range * 0.6 : diff().range)) return 0;
@@ -1491,10 +1689,10 @@ function walkTo(b, x, z, speed, dt) {
   if (turnTo(b, Math.atan2(-dx, -dz), 5, dt) < 0.7) { const m = Math.min(d, speed * dt); b.x += dx / (d || 1) * m; b.z += dz / (d || 1) * m; }
   return false;
 }
-function throwStatic(b) {
-  const D = diff(), v = D.speed * (fun === 'moon' ? 0.75 : 1), sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
-  const from = 0.95 * botSize(), ahead = D.lead * Math.hypot(me.x - sx, me.z - sz) / v;           // harder bots throw where you are heading, so weave
-  const dx = me.x + me.vx * ahead - sx, dy = me.eye - 0.25 - from, dz = me.z + me.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
+function throwStatic(b, bySound) {
+  const D = diff(), at = bySound ? { x: b.lx, z: b.lz, vx: 0, vz: 0 } : me, v = D.speed * (fun === 'moon' ? 0.75 : 1), sx = b.x - Math.sin(b.yaw) * 0.5, sz = b.z - Math.cos(b.yaw) * 0.5;
+  const from = 0.95 * botSize(), ahead = D.lead * Math.hypot(at.x - sx, at.z - sz) / v;           // harder bots throw where you are heading, so weave
+  const dx = at.x + at.vx * ahead - sx, dy = me.eye - 0.25 - from, dz = at.z + at.vz * ahead - sz, l = Math.hypot(dx, dy, dz) || 1;
   balls.push({ x: sx, y: from, z: sz, vx: dx / l * v, vy: dy / l * v, vz: dz / l * v, t: 0 }); emit('throw', { b });
 }
 function updateBot(b, dt) {
@@ -1504,6 +1702,7 @@ function updateBot(b, dt) {
     if (Math.hypot(me.x - b.x, me.z - b.z) < 2.7 && !me.calm && canSee(b.x, 0.8, b.z, me.x, me.eye, me.z)) { b.mood = 'chase'; b.t = 0; b.seen = 1; b.lost = 0; b.shot = diff().react + 0.4; b.lx = me.x; b.lz = me.z; emit('surprise', { b }); }
     return;
   }
+  if (b.type === 'husher' && Math.hypot(me.x - b.x, me.z - b.z) < 1.05) hear(b, me.x, me.z, 2);   // bumping into one gives you away
   const see = botSees(b);
   if (b.raid) { raidEngine(b, see, dt); return; }
   if (see) { b.seen = Math.min(1, b.seen + see * dt); b.lx = me.x; b.lz = me.z; }
@@ -1521,7 +1720,8 @@ function updateBot(b, dt) {
   } else if (b.mood === 'search') {
     turnTo(b, b.home + Math.sin(b.t * 1.8) * 1.8, 3, dt);
     if (b.t > 4) { b.mood = 'patrol'; b.seen = 0; b.home = b.post; }
-  } else {
+  } else if (b.type === 'husher') chaseSound(b, dt);
+  else {
     const d = Math.hypot(me.x - b.x, me.z - b.z);
     b.lost = see ? 0 : (b.lost || 0) + dt;
     if (see) turnTo(b, Math.atan2(-(me.x - b.x), -(me.z - b.z)), 4, dt);
@@ -1562,18 +1762,20 @@ function updateBalls(dt) {
 
 /* ---------- the mission: jobs, doors, the alarm bell ---------- */
 const FRESH = { key: false, power: false, photo: false, robot: false, ask: '', vest: false, bell: 0, bells: 0, helpers: 0, sent: false, rest: 0, call: 0, prompt: '', hints: 0, told: 0, engine: false, warm: 0, hold: false, came: 0, stalled: false, stalls: 0 };
-const mission = Object.assign({}, FRESH), resetMission = () => { Object.assign(mission, FRESH); resetPups(); };
+const mission = Object.assign({}, FRESH), resetMission = () => { Object.assign(mission, FRESH); resetPups(); resetStory(); };
 const jobs = () => (level.jobs || []).filter(j => (j.from || 0) <= diff().rank);
-const jobDone = id => id === 'exit' || id === 'quiet' ? state === 'won' : id === 'pups' ? pups.every(p => p.up) : mission[id];
+const jobDone = id => id === 'exit' || id === 'quiet' ? state === 'won' : id === 'story' ? state === 'won' : id === 'pups' ? pups.every(p => p.up) : id === 'lamps' ? lampsNow.every(q => q.lit) : mission[id];
 const jobNow = () => jobs().find(j => !j.rule && !jobDone(j.id)) || null;
 // where a job is right now, and its line on screen: these change while you wake the pups and guard the engine
 function spotOf(j) {
   if (j.id === 'pups') { const go = p => { const q = findPath(me.x, me.z, p.x, p.z, guideSolid); return q.length || 999; }, left = pups.filter(p => !p.up).map(p => ({ p, d: go(p) })).sort((a, b) => a.d - b.d).map(q => q.p); return left.length ? [left[0].x, left[0].z] : j.spot; }
+  if (j.id === 'lamps') { const far = q => findPath(me.x, me.z, ...q.stand, guideSolid).length || 999, left = lampsNow.filter(q => !q.lit).map(q => [far(q), q.stand]).sort((a, b) => a[0] - b[0]); return left.length ? left[0][1] : j.spot; }
   if (j.id === 'hold') { const b = bots.find(q => q.on && q.mood !== 'asleep'); if (b) return [b.x, b.z]; }
   return j.spot;
 }
 function shortOf(j) {
   if (j.id === 'pups') return j.short + ' (' + pups.filter(p => p.up).length + ' of ' + pups.length + ')';
+  if (j.id === 'lamps') return j.short + ' (' + lampsNow.filter(q => q.lit).length + ' of ' + lampsNow.length + ')';
   if (j.id === 'hold') return mission.stalled ? 'Bot on the engine!' : 'Engine warming up: ' + Math.floor(mission.warm * 100) + '%';
   return j.short;
 }
@@ -1653,7 +1855,7 @@ function updateMission(dt) {
   tryDoor('K', mission.key, L.words.locked); tryDoor('X', mission.power, L.words.locked2 || 'This door runs on the charging station. Shut it down first.');
   // things to use: one at a time, named on screen
   mission.ask = askNow(has);
-  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', bike: 'Ride the bike', pup: 'Wake the pup', engine: L.words.use, hose: 'Grab the hose', board: 'Climb aboard', '': '' }[mission.ask];
+  mission.prompt = { bell: 'Stop the bell', power: L.words.use, photo: L.words.act, robot: 'Free the robot', bike: 'Ride the bike', pup: 'Wake the pup', engine: L.words.use, hose: 'Grab the hose', board: 'Climb aboard', mirror: 'Turn the mirror', story: L.words.use, '': '' }[mission.ask];
   if (inp.use) { inp.use = 0; if (useIt()) return; }
   if (mission.bell) {
     mission.bell = Math.max(0, mission.bell - dt); mission.call -= dt;
@@ -1671,6 +1873,7 @@ function updateMission(dt) {
     if (gear.now === 'hose' && engineGap(me.x, me.z) > HOSE_REACH) { gear.has = gear.has.filter(k => k !== 'hose'); gear.now = gear.has[gear.has.length - 1]; emit('dropped', {}); }
     return;
   }
+  if (L.story) { updateStory(dt); return; }
   if (near([L.exit[0], L.exit[1]], L.exit[2])) {
     if (jobNow().id === 'exit') { if (mission.robot && Math.hypot(pal.x - me.x, pal.z - me.z) > 3.5) tell('Wait for your robot friend!'); else finishRound(true); }
     else if (roundT > 5) tell('Not yet. Next job: ' + jobNow().short.toLowerCase() + '.');
@@ -1681,6 +1884,11 @@ const tell = why => { if (roundT > mission.told) { mission.told = roundT + 4; em
 // the one thing within reach that Use would do right now
 function askNow(has) {
   const L = level;
+  if (L.story) {
+    if (!mission.photo && has('photo') && near(L.plan, 1.7)) return 'photo';
+    if (near(L.story.desk, 2) && openDoors.has('X')) { if (jobNow().id === 'story') return 'story'; tell('Not yet. Next job: ' + jobNow().short.toLowerCase() + '.'); return ''; }
+    return mirrorNear() ? 'mirror' : '';
+  }
   if (L.engine) {
     if (pups.some(p => !p.up && near([p.x, p.z], 1.5))) return 'pup';
     if (!mission.photo && has('photo') && near(L.plan, 1.8)) return 'photo';
@@ -1694,6 +1902,8 @@ function askNow(has) {
   const [sx, sz] = L.station, dx = Math.max(sx - 1 - me.x, me.x - sx - 1, 0), dz = Math.max(sz - 1 - me.z, me.z - sz - 1, 0);
   return mission.bell && near(L.bell, 1.7) ? 'bell' : !mission.power && Math.hypot(dx, dz) < 1.6 && openDoors.has('K') ? 'power' : !mission.photo && has('photo') && near(L.plan, 1.7) ? 'photo' : !mission.robot && has('robot') && near(L.robot, 1.7) && openDoors.has('K') ? 'robot' : L.bike && !ride.on && !me.low && near([ride.x, ride.z], 1.4) ? 'bike' : '';
 }
+// the mirror you can reach. One that has done its job stays put, so nobody turns it away by mistake.
+const mirrorNear = () => mirrors.find(m => !m.fixed && Math.hypot(m.x - me.x, m.z - me.z) < 2.7 && !(m.lamp !== undefined && !lampsNow.some(q => q.i === m.lamp && !q.lit)));
 function grabHose() { if (!gear.has.includes('hose')) gear.has.push('hose'); gear.now = 'hose'; }
 // do it; true when that finished the round
 function useIt() {
@@ -1705,6 +1915,10 @@ function useIt() {
   else if (ask === 'pup') { const p = pups.find(q => !q.up && near([q.x, q.z], 1.5)); p.up = 1 + pups.filter(q => q.up).length; emit('pup', { p, left: pups.filter(q => !q.up).length }); }
   else if (ask === 'engine') { mission.engine = true; me.energy = 100; grabHose(); emit('engine', {}); }   // the pups top up your energy, too
   else if (ask === 'hose') { grabHose(); emit('swap', { id: 'hose' }); }
+  else if (ask === 'mirror') { const m = mirrorNear(); m.a = (m.a + 1) % 4; glintT = 0; updateStory(0); emit('turn', { m, shows: lampsNow.some(q => q.glint) }); }
+  else if (ask === 'story') {                                            // once upon a time, and everyone nods off, nearest first
+    balls.length = 0; bots.filter(b => b.mood !== 'asleep').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).forEach((b, i) => { b.mood = 'asleep'; b.sleepT = -0.25 * i; }); emit('story', {}); finishRound(true); return true;
+  }
   else if (ask === 'board') { finishRound(true); return true; }
   else if (ask === 'power') {
     mission.power = true; emit('power', {}); stopBell('power');
@@ -1762,7 +1976,7 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), drum = (a, b, h, n = 14
 
 /* ---------- small pictures drawn in code: faces, signs, glow ---------- */
 function picture(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; }
-const faceTex = {}; for (const [mood, col, eyes] of [['patrol', '#7ff0ff', 'dot'], ['curious', '#ffd45e', 'wide'], ['chase', '#ff7a5c', 'cross'], ['asleep', '#5a74c8', 'shut']]) faceTex[mood] = picture(128, 80, g => {
+const faceTex = {}; for (const [mood, col, eyes] of [['patrol', '#7ff0ff', 'dot'], ['curious', '#ffd45e', 'wide'], ['chase', '#ff7a5c', 'cross'], ['asleep', '#5a74c8', 'shut'], ['hush', '#a8ec8f', 'shut']]) faceTex[mood] = picture(128, 80, g => {
   g.fillStyle = '#0d1536'; g.fillRect(0, 0, 128, 80); g.strokeStyle = g.fillStyle = col; g.lineWidth = 7; g.lineCap = 'round';
   for (const [x, s] of [[40, 1], [88, -1]]) {
     g.beginPath();
@@ -1786,7 +2000,7 @@ function bikeParts(col) {
   return parts;
 }
 const BIKE_COLORS = [0xe8574f, 0x5b8df0, 0x4fb38a, 0xf2b63c, 0x9a78e0];
-const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f], hydrant: [0xd2483f, 0xf4f6ff] };
+const BOT_LOOK = { sweeper: [0x49b8a6, 0xf2b63c], lookout: [0xe07a4f, 0x7ad0f0], roller: [0x9a78e0, 0xffb3cc], pal: [0xffd45e, 0xe8574f], hydrant: [0xd2483f, 0xf4f6ff], husher: [0x5b6fc4, 0xf4a6c0] };
 const pictures = [];                                                     // signs with words: drawn again once the font has loaded
 function signPicture(text, col) {
   const paint = g => { g.clearRect(0, 0, 512, 128); g.fillStyle = 'rgba(16,24,66,.92)'; g.fillRect(4, 8, 504, 112); g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 12, 496, 104); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '74px Anton, Impact, sans-serif'; g.fillText(text, 256, 68, 470); };
@@ -1806,6 +2020,9 @@ function makeBot(type) {
   s.add(drum(0.025, 0.04, 0.2, 8), at(0, 1.34, 0), toy(0xc9d3f2)).add(drum(0.11, 0.13, 0.05, 12), at(0, 1.43, 0), toy(0x2a3158));
   if (type === 'sweeper') { s.add(drum(0.09, 0.09, 0.72, 10), at(0, 0.1, -0.4, 0, 0, Math.PI / 2), toy(trim)); for (const x of [-0.3, 0.3]) s.add(box(0.05, 0.06, 0.24), at(x, 0.18, -0.3), toy(0x2a3158)); }
   else if (type === 'lookout') s.add(drum(0.1, 0.1, 0.16, 12), at(0, 0.95 - 0.42, -0.36, Math.PI / 2), toy(0xe9f2ff)).add(drum(0.3, 0.34, 0.06, 18), at(0, 1.27, 0), toy(trim));
+  else if (type === 'husher') for (const q of [-1, 1]) {                 // no eyes, two enormous ears
+    s.add(drum(0.3, 0.1, 0.16, 18), at(q * 0.5, 1.16, -0.02, 0, 0, -q * Math.PI / 2), toy(main)).add(drum(0.25, 0.25, 0.02, 18), at(q * 0.59, 1.16, -0.02, 0, 0, -q * Math.PI / 2), toy(trim)).add(ball(0.07, 8), at(q * 0.6, 1.16, -0.02), toy(0xf4f6ff));
+  }
   const mesh = s.mesh(), screen = new THREE.Mesh(SCREEN, new THREE.MeshBasicMaterial({ map: faceTex.patrol })), button = new THREE.Mesh(BUTTON, new THREE.MeshBasicMaterial({ color: 0x66ffe0 }));
   screen.position.set(0, 1.02, -0.262); screen.rotation.y = Math.PI; button.position.set(0, BUTTON_Y, 0);
   const shade = new THREE.Mesh(SHADE, new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.012;
@@ -1852,6 +2069,7 @@ function viewFor(i, type) {                                             // bots 
 
 /* ---------- levels: walls, floors and furniture, with lamp light baked in ---------- */
 const DEFAULT_COLORS = [0x8f9bc4, 0x7683b0, 0x3d4a86, 0x5a69ad, 0xf0a94e, 0x9aa8dc];
+const BOOKS = [0xc8504a, 0x3f7f78, 0xe0a04e, 0x4f6fc0, 0x8a5aa8, 0xe8dcc0];
 const TOYS = [0xe8574f, 0xf2b63c, 0x4fb38a, 0x5b8df0, 0xd77bd0];
 const SCENERY = 'KXBNQJMRU';                                               // squares drawn as things, not as blocks
 const CHUNK = 8;                                                        // meters per mesh: only the ones in view get drawn
@@ -1880,12 +2098,14 @@ function buildLevel() {
   const zoneColors = (x, z) => { const q = zoneAt(x, z); return q ? q.colors : DEFAULT_COLORS; };
   const isOut = (x, z) => { const q = zoneAt(x, z); return !!(q && q.outdoors); };
 
+  // rugs have a darker border where they meet the boards
+  const rug = (x, z) => { const q = (a, b) => 'LE'.includes(cellAt(Math.floor(a), Math.floor(b))); return q(x - 0.5, z) && q(x + 0.5, z) && q(x, z - 0.5) && q(x, z + 0.5) ? 0xb8465a : 0x96304e; };
   // floor in half-meter tiles, so lamp pools look round; ceiling in big ones
   for (let z = 1; z < MAP_H - 1; z += 0.5) for (let x = 1; x < MAP_W - 1; x += 0.5) {
     const c = cellAt(Math.floor(x), Math.floor(z)); if (c in TALL && c !== 'T' && !SCENERY.includes(c)) continue;
     const k = zoneColors(x + 0.25, z + 0.25), f = level.finish;
     if (f && x >= f[0] && z >= f[1] && x < f[2] && z < f[3]) { face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], (x + z) * 2 % 2 ? 0xffffff : 0x23284e); continue; }   // checkered line
-    face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], c === 'T' ? 0xf2b63c : (Math.floor(x) + Math.floor(z)) % 2 ? k[0] : k[1]);
+    face([x, 0, z], [x, 0, z + 0.5], [x + 0.5, 0, z + 0.5], [x + 0.5, 0, z], [0, 1, 0], c === 'T' ? 0xf2b63c : c === 'L' ? rug(x, z) : c === 'Z' ? (z * 2 % 2 ? 0x6e4a34 : 0x8a6244) : (Math.floor(x) + Math.floor(z)) % 2 ? k[0] : k[1]);
   }
   for (let z = 1; z < MAP_H - 1; z++) for (let x = 1; x < MAP_W - 1; x++) {
     const c = level.map[z][x]; if (c === '#' || isOut(x + 0.5, z + 0.5)) continue;
@@ -1929,9 +2149,17 @@ function buildLevel() {
         strip(0, 2.1, 0x5f7fae);
         for (let k = 0; k < 3; k++) { const y = 0.1 + k * 0.68; strip(y - 0.07, y, 0xe9f4ff, 0, 1, 0.02); for (let j = 0; j < 3; j++) { const r = (x * 5 + z * 11 + k * 3 + j * 7) % 5; strip(y, y + 0.36, [0xffb3cc, 0xfff0c4, 0x9be3c4, 0xc08a5a, 0xc9b2ff][r], 0.05 + j * 0.32, 0.05 + j * 0.32 + 0.26, 0.015); strip(y + 0.36, y + 0.43, 0xffffff, 0.03 + j * 0.32, 0.33 + j * 0.32, 0.02); } }
       }
+      else if (c === 'V' && level.hush) { strip(0, 0.8, 0x7a4f38); strip(0.7, 0.8, 0xe0a04e, 0, 1, 0.03); strip(0.12, 0.6, 0x8f6046, 0.1, 0.9, 0.012); }
       else if (c === 'V') { strip(0, 0.8, 0x7d5054); strip(0.66, 0.8, 0xb9a8a0, 0, 1, 0.03); strip(0.3, 0.34, 0x6a4348, 0, 1, 0.01); }
       else if (c === 'Y') { strip(0, 0.9, 0xd9a94e); for (let k = 0; k < 4; k++) strip(0.1 + k * 0.2, 0.16 + k * 0.2, k % 2 ? 0xf0c874 : 0xc08f3a, 0, 1, 0.01); strip(0, 0.9, 0xb5613d, 0.24, 0.3, 0.018); strip(0, 0.9, 0xb5613d, 0.7, 0.76, 0.018); }
       else if (c === 'G') { strip(0, 1.9, 0x343d78); strip(0.15, 0.3, 0xffc15e, 0, 1, 0.015); strip(1.6, 1.75, 0xffc15e, 0, 1, 0.015); strip(0.45, 1.45, 0x232a5c, 0.12, 0.88, 0.015); }
+      else if (level.hush) {                                             // shelves of books, no two rows alike
+        strip(0, h, 0x5a3c30);
+        for (let k = 0; k < 3; k++) {
+          const y = 0.12 + k * 0.7; strip(y - 0.09, y, 0xa8764a, 0, 1, 0.02);
+          for (let j = 0, u = 0.05; j < 7; j++) { const r = (x * 7 + z * 13 + k * 5 + j * 3 + (dx + 2) * 2 + dz) % 11, w = 0.09 + (r % 3) * 0.022; if (r !== 4) strip(y, y + 0.36 + (r % 4) * 0.055, BOOKS[r % 6], u, u + w, 0.015); u += w + 0.018; }
+        }
+      }
       else {
         strip(0, h, 0x39427a);
         for (let k = 0; k < 3; k++) {                                    // toy boxes on three shelves
@@ -1940,11 +2168,11 @@ function buildLevel() {
         }
       }
     }
-    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff, Y: 0xf0c874, V: 0xcbbab2 }[c] || 0x59639c);
+    if (c !== '#' && c !== 'T') face([x, h, z], [x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [0, 1, 0], { C: 0xc98d50, D: 0xffe0a0, W: 0xc98d50, G: 0x4a5598, O: 0xf4fbff, H: 0x46a873, F: 0xdcecff, Y: 0xf0c874, V: level.hush ? 0xc98d50 : 0xcbbab2 }[c] || 0x59639c);
     // a few loose things on tables, picked by position so they're always the same
     const r = (x * 5 + z * 3) % 7, cx = x + 0.5, cz = z + 0.5;
     if (c === 'W' && r < 5) { prop(cx - 0.2, cz, box(0.22, 0.16, 0.22), at(cx - 0.2, 1.03, cz, 0, r), TOYS[r]); if (r % 2) prop(cx + 0.22, cz, ball(0.1, 8), at(cx + 0.22, 1.05, cz + 0.1), TOYS[(r + 2) % 5]); }
-    if (c === 'D' && x % 5 === 1) { prop(cx, cz, box(0.42, 0.26, 0.36), at(cx, 1.13, cz), 0xe8574f); prop(cx, cz, box(0.36, 0.2, 0.05), at(cx, 1.36, cz + 0.05, 0.3), 0x9ff0e0); }
+    if (c === 'D' && x % 5 === 1 && !level.hush) { prop(cx, cz, box(0.42, 0.26, 0.36), at(cx, 1.13, cz), 0xe8574f); prop(cx, cz, box(0.36, 0.2, 0.05), at(cx, 1.36, cz + 0.05, 0.3), 0x9ff0e0); }
     if (c === 'C' && r === 2) { prop(cx, cz, ball(0.2, 10), at(cx, 1.2, cz), TOYS[(x + z) % 5]); }
   }
   // giant ice cream cones, and sundaes on the diner tables
@@ -2037,7 +2265,7 @@ function buildProps() {
     const across = /[#X]/.test(L.map[z][x - 1]) && /[#X]/.test(L.map[z][x + 1]);    // does the wall run left to right here?
     const col = c === 'K' ? 0xe07a4f : 0x4f7be0; let m = mix([[box(1, 3.2, 0.24), at(0, 1.6, 0), col], [box(0.8, 1.1, 0.28), at(0, 2.1, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [box(0.8, 0.9, 0.28), at(0, 0.75, 0), c === 'K' ? 0xc9623b : 0x3e65c2], [ball(0.1), at(0.33, 1.3, 0.15), 0xffd45e], [ball(0.1), at(0.33, 1.3, -0.15), 0xffd45e]]);
     if (L.garage && c === 'X') m = mix([0, 1, 2, 3].flatMap(i => [[box(1, 0.78, 0.2), at(0, 0.4 + i * 0.8, 0), i % 2 ? 0xe6e9f6 : 0xf4f6ff], [box(1, 0.05, 0.24), at(0, 0.02 + i * 0.8, 0), 0xb0b8d8], ...(i === 2 ? [[box(0.7, 0.4, 0.22), at(0, 2, 0), 0x3f62c4]] : [])]));
-    m.position.set(x + 0.5, 0, z + 0.5); if (!across) m.rotation.y = H; g.add(m); p.doors.push({ m, letter: c, x: x + 0.5, z: z + 0.5, across, u: 0 });
+    m.position.set(x + 0.5, 0, z + 0.5); if (!across) m.rotation.y = H; g.add(m); p.doors.push({ m, letter: c, x: x + 0.5, z: z + 0.5, across, u: 0, way: across && L.map[z][x + 1] === c ? -1 : 1 });   // way: double doors part in the middle
   }
   const glow = (col, size) => { const s = new THREE.Sprite(glowMat(col)); s.scale.set(size, size, 1); return s; };
   if (L.key) { p.key = new THREE.Group(); p.key.add(mix([[new THREE.TorusGeometry(0.13, 0.045, 8, 16), at(0, 0.16, 0), 0xffd45e], [box(0.07, 0.34, 0.06), at(0, -0.14, 0), 0xffd45e], [box(0.14, 0.06, 0.06), at(0.08, -0.27, 0), 0xffd45e], [box(0.11, 0.06, 0.06), at(0.07, -0.15, 0), 0xffd45e]]), glow(0xffb84a, 1));
@@ -2056,6 +2284,25 @@ function buildProps() {
   // laser settings lying around: a lens in that setting's color
   p.gear = L.gear.map(q => { const m = new THREE.Group(), col = LASER_LOOK[q.laser][0]; m.add(mix([[drum(0.15, 0.15, 0.09, 18), at(0, 0, 0, H), col], [drum(0.19, 0.19, 0.05, 18), at(0, 0, 0, H), 0xf4f6ff], [box(0.06, 0.13, 0.06), at(0, -0.22, 0), 0xe8574f]]), glow(col, 1)); m.position.set(...q.at); g.add(m); return m; });
   if (L.engine) { p.engine = makeEngine(); p.engine.g.position.set(L.engine.at[0], 0, L.engine.at[1]); g.add(p.engine.g); p.pups = L.pups.map(q => { const v = makePup(q.col); g.add(v.g); return v; }); for (const q of L.engine.pads) { const m = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc15e })); m.rotation.x = -H; m.position.set(q[0], 0.02, q[1]); g.add(m); } return p; }
+  if (L.story) {
+    // mirrors on stands, story lamps on pillars, and the storyteller in the Story Room
+    p.mirrors = L.story.mirrors.map(q => {
+      const m = new THREE.Group(), glass = new THREE.Mesh(new THREE.BoxGeometry(1.08, 1.86, 0.05), new THREE.MeshBasicMaterial({ color: 0xbfe2ff }));
+      const shine = mix([-0.22, 0.12].map((x, i) => [box(i ? 0.05 : 0.12, 1.5, 0.056), at(x, 0, 0, 0, 0, -0.32), 0xffffff])); glass.position.y = shine.position.y = 1.45;
+      m.add(mix([[box(1.24, 0.09, 0.12), at(0, 2.42, 0), 0xffc15e], [box(1.24, 0.09, 0.12), at(0, 0.48, 0), 0xffc15e], [box(0.09, 2.03, 0.12), at(-0.58, 1.45, 0), 0xffc15e], [box(0.09, 2.03, 0.12), at(0.58, 1.45, 0), 0xffc15e], [drum(0.06, 0.06, 0.4, 10), at(0, 0.26, 0), 0x59407c], [drum(0.32, 0.38, 0.1, 18), at(0, 0.05, 0), q.fixed ? 0x3a3560 : 0x59407c]]), glass, shine);
+      m.position.set(q.at[0], 0, q.at[1]); g.add(m); return { m, a: null };
+    });
+    p.lamps = L.story.lamps.map(q => {
+      const m = new THREE.Group(), globe = new THREE.Mesh(ball(0.27, 16), new THREE.MeshBasicMaterial({ color: 0x55679f })), halo = glow(0xffd98a, 2.6), hint = glow(0xffe9a8, 0.7); hint.material.depthTest = false;
+      m.add(mix([[drum(0.24, 0.32, 0.12, 16), at(0, 0.06, 0), 0x59407c], [drum(0.07, 0.1, 1.05, 12), at(0, 0.64, 0), 0xffc15e], [drum(0.24, 0.12, 0.12, 16), at(0, 1.2, 0), 0xffc15e], [drum(0.05, 0.2, 0.12, 12), at(0, 1.8, 0), 0xffc15e]]), globe, halo); globe.position.y = halo.position.y = LAMP_Y;
+      m.position.set(q.at[0], 0, q.at[1]); const mark = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.48, 24), new THREE.MeshBasicMaterial({ color: 0xffd98a })); mark.rotation.x = -H; mark.position.set(q.stand[0], 0.02, q.stand[1]);
+      g.add(m, hint, mark); return { m, globe, halo, hint, mark };   // mark: a ring on the floor to stand in
+    });
+    const teller = makeBot('pal'), [dx, dz] = L.story.desk; world.remove(teller.g); teller.icon.visible = false; teller.g.position.set(dx, 0.62, dz - 0.1); teller.body.rotation.y = DOWN; teller.g.scale.setScalar(0.92);
+    const seat = mix([[box(1.7, 0.6, 0.9), at(0, 0.32, 0), 0xe8574f], [box(0.24, 0.3, 0.9), at(-0.74, 0.76, 0), 0xe8574f], [box(0.24, 0.3, 0.9), at(0.74, 0.76, 0), 0xe8574f], [box(1.7, 1.5, 0.24), at(0, 1.05, -0.5), 0xd2483f]]); seat.position.set(dx, 0, dz);
+    const page = mix([[box(0.34, 0.03, 0.42), at(-0.17, 0, 0, 0, 0, -0.2), 0xfff0c4], [box(0.34, 0.03, 0.42), at(0.17, 0, 0, 0, 0, 0.2), 0xfff0c4], [box(0.72, 0.02, 0.46), at(0, -0.05, 0), 0x4f6fc0]]); page.position.set(dx, 1.18, dz + 0.62); page.rotation.x = 0.7;
+    p.teller = teller; p.tellerGlow = glow(0xffd98a, 3.4); p.tellerGlow.position.set(dx, 1.5, dz); g.add(teller.g, seat, page, p.tellerGlow); return p;
+  }
   // charging station: a glowing core on top and coils on the front
   p.core = new THREE.Mesh(drum(0.34, 0.42, 0.7, 16), new THREE.MeshBasicMaterial({ color: 0x66ffe0 })); p.core.position.set(L.station[0], 2.25, L.station[1]);
   p.coreGlow = glow(0x59ffd0, 2.6); p.coreGlow.position.copy(p.core.position); p.lever = mix([[box(0.12, 0.44, 0.12), at(0, 0.2, 0), 0xf4f6ff], [ball(0.12), at(0, 0.45, 0), 0xe8574f]]);
@@ -2081,14 +2328,28 @@ function drawProps(dt) {
   const mo = gear.mouse; p.mouse.visible = !!mo; if (mo) { p.mouse.position.set(mo.x, Math.abs(Math.sin(t * 14)) * (mo.t > 1.6 ? 0.05 : 0.015), mo.z); p.mouse.rotation.y = mo.yaw + (mo.t > 1.6 ? Math.sin(t * 5) * 0.5 : 0); }
   if (p.pal) { const on = jobs().some(j => j.id === 'robot'); p.pal.g.visible = on; p.pal.g.position.set(pal.x, 0, pal.z); p.pal.body.rotation.y = pal.yaw; p.pal.body.position.y = mission.robot ? Math.abs(Math.sin(t * 6)) * 0.05 : 0; p.pal.screen.material.map = faceTex[mission.robot ? 'patrol' : 'curious']; p.pal.button.material.color.setHex(mission.robot ? 0x66ffe0 : 0xffd45e); }
   p.vest.visible = !mission.vest; p.vest.rotation.y = t * 1.4;
-  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); if ((level.bike || level.garage) && d.letter === 'X') { d.m.scale.y = 1 - d.u * 0.92; d.m.position.y = ROOM_H * d.u * 0.92; } else d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94; }   // a garage door rolls up, the others slide
+  for (const d of p.doors) { d.u += ((openDoors.has(d.letter) ? 1 : 0) - d.u) * ease(6, dt); if ((level.bike || level.garage) && d.letter === 'X') { d.m.scale.y = 1 - d.u * 0.92; d.m.position.y = ROOM_H * d.u * 0.92; } else d.m.position[d.across ? 'x' : 'z'] = (d.across ? d.x : d.z) + d.u * 0.94 * d.way; }   // a garage door rolls up, the others slide
   if (p.engine) { drawEngine(p, t, dt); return; }
+  if (p.mirrors) { drawStory(p, t, dt); return; }
   p.coreGlow.visible = !mission.power; p.core.material.color.setHex(mission.power ? 0x2b3568 : 0x66ffe0); p.coreGlow.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.5); p.pad.material.color.setHex(mission.power ? 0x3a4a86 : 0xffc15e);
   p.lever.rotation.x += ((mission.power ? 2.2 : 0.3) - p.lever.rotation.x) * ease(8, dt);
   if (p.wheel) { p.spin = lerp(p.spin === undefined ? 3 : p.spin, mission.power ? 0 : 3, ease(1.2, dt)); p.wheel.rotation.z -= p.spin * dt; }
   if (p.bike) { p.bike.visible = !ride.on; p.bike.position.set(ride.x, 0, ride.z); p.bike.rotation.y = ride.yaw + Math.PI / 2; }
   p.bellGlow.visible = mission.bell > 0; p.bellGlow.material.opacity = 0.4 + 0.3 * Math.sin(t * 6);   // about one soft pulse a second
   p.exit.visible = mission.power; p.exit.scale.setScalar(1 + 0.04 * Math.sin(t * 3));
+}
+/* the library: mirrors turn, lamps glow, and a lamp you could hit twinkles in the glass */
+function drawStory(p, t, dt) {
+  p.mirrors.forEach((v, i) => {
+    const m = mirrors[i], go = Math.PI / 2 - m.a * Math.PI / 4; if (v.a === null) v.a = go;
+    v.a += Math.atan2(Math.sin(2 * (go - v.a)), Math.cos(2 * (go - v.a))) / 2 * ease(10, dt); v.m.rotation.y = v.a;   // both sides are glass, so half a turn is no turn
+  });
+  p.lamps.forEach((v, i) => {
+    const q = lampsNow.find(k => k.i === i); v.m.visible = !!q; v.hint.visible = !!(q && q.glint); v.mark.visible = !!q && !q.lit; if (!q) return;
+    v.globe.material.color.setHex(q.lit ? 0xffe9b0 : 0x55679f); v.halo.visible = q.lit; v.halo.material.opacity = 0.6 + 0.08 * Math.sin(t * 2 + i);
+    if (q.glint) { const d = toward(q.glint), h = hitMirror([me.x, me.eye, me.z], d, 60), k = (h ? h.t : 2) - 0.05; v.hint.position.set(me.x + d[0] * k, me.eye + d[1] * k, me.z + d[2] * k); v.hint.scale.setScalar(0.42 + 0.1 * Math.sin(t * 4)); }
+  });
+  const on = state === 'won'; p.teller.screen.material.map = faceTex[on ? 'patrol' : 'asleep']; p.teller.button.material.color.setHex(on ? 0x66ffe0 : 0x3a4a86); p.tellerGlow.visible = on || mission.power; p.tellerGlow.material.opacity = on ? 0.75 : 0.3 + 0.1 * Math.sin(t * 2.2);
 }
 /* the fire engine and its pups */
 let out_ = 0;                                                            // seconds since you climbed aboard
@@ -2165,7 +2426,7 @@ function draw(dt) {
   const here = floorOf(me.z); if (level.floors) for (const m of room.children) if (m.userData.floor !== undefined) m.visible = m.userData.floor === here;   // the other floors can't be seen, so don't draw them
   for (let i = bots.length; i < botView.length; i++) botView[i].g.visible = false;
   bots.forEach((b, i) => {
-    const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? Math.min(1, b.sleepT * 2.2) : 0;
+    const v = viewFor(i, b.type), asleep = b.mood === 'asleep', s = asleep ? clamp(b.sleepT * 2.2, 0, 1) : 0;
     v.g.position.set(b.x, asleep && fun === 'moon' ? Math.min(1.25, b.sleepT * 0.4) + Math.sin(b.sleepT * 1.3 + i) * 0.06 : 0, b.z); v.g.visible = floorOf(b.z) === here; v.shade.visible = Math.hypot(b.x - me.x, b.z - me.z) < 13; v.g.scale.setScalar(Math.min(1, 0.05 + b.age * 1.6) * botSize()); v.body.rotation.set(-0.3 * s, b.yaw, asleep ? 0 : Math.sin(roundT * 9 + i) * 0.012, 'YXZ'); v.body.position.y = -0.05 * s;
     v.body.scale.setScalar(1 + b.flash * 0.06);
     if (b.type === 'hydrant') {                                          // the costume pops up and off when it's found out
@@ -2174,7 +2435,7 @@ function draw(dt) {
     }
     const mood = b.mood === 'search' ? 'curious' : b.mood;
     if (v.mood !== mood) {
-      v.mood = mood; v.screen.material.map = faceTex[mood]; v.button.material.color.setHex(asleep ? 0x3a4a86 : mood === 'chase' ? 0xff7a5c : mood === 'curious' ? 0xffd45e : 0x66ffe0);
+      v.mood = mood; v.screen.material.map = faceTex[b.type === 'husher' && mood === 'patrol' ? 'hush' : mood]; v.button.material.color.setHex(asleep ? 0x3a4a86 : mood === 'chase' ? 0xff7a5c : mood === 'curious' ? 0xffd45e : 0x66ffe0);
       const t = signTex && { curious: signTex.huh, chase: signTex.alert, asleep: signTex.zzz }[mood]; v.icon.visible = !!t; if (t) { v.icon.material.map = t; v.icon.material.needsUpdate = true; }
     }
     const k = 1 + b.flash * 0.5; v.mesh.material.color.setRGB(k, k, k);
@@ -2253,6 +2514,12 @@ function drawPaint() {
   bots.forEach((b, i) => { if (b.mood !== 'asleep' && b.mood !== 'hidden') drop(i, b, PAINT[(i * 2) % 7]); });
 }
 
+// after a mirror: the same beam, from the glass to wherever it went next
+function showBounce(o) {
+  const look = LASER_LOOK[o.id], b = beams[nextBeam++ % beams.length]; spark(o.x, o.y, o.z, o.hit ? 0.7 : 0.3, look[0]);
+  b.position.set(...o.from); const l = Math.hypot(o.x - o.from[0], o.y - o.from[1], o.z - o.from[2]); b.lookAt(2 * o.from[0] - o.x, 2 * o.from[1] - o.y, 2 * o.from[2] - o.z); b.scale.set(0.03, 0.03, l);
+  b.userData.t = 0; b.userData.wide = look[1]; b.visible = true; b.material.opacity = 1; b.material.color.setHex(look[0]);
+}
 // a pulse just fired: show it leaving the gadget's lens
 function showPulse(o) {
   if (o.id === 'hose') showWater(o);
@@ -2329,6 +2596,11 @@ Object.assign(SOUND, {
   dash: () => { tone('sawtooth', 160, 420, 0.22, 0.06); tone('sine', 260, 620, 0.2, 0.14); },
   puff: () => tone('sine', 380, 170, 0.35, 0.16),
   boing: () => tone('sine', 190, 330, 0.22, 0.07),
+  creak: () => { tone('sawtooth', 210, 330, 0.16, 0.05); tone('square', 160, 120, 0.12, 0.05, 0.1); },
+  bounce: e => { if (e.first) tone('sine', 2100, 2700, 0.09, 0.12); },
+  turn: e => { tone('triangle', 340, 420, 0.1, 0.16); if (e.shows) [1175, 1568].forEach((f, i) => tone('sine', f, f, 0.2, 0.14, 0.12 + i * 0.09)); },
+  lit: () => [784, 988, 1175, 1568].forEach((f, i) => tone('sine', f, f, 0.5, 0.2, i * 0.09)),
+  story: () => [659, 587, 523, 440, 392, 330, 262].forEach((f, i) => tone('sine', f, f * 0.99, 0.6, 0.2, i * 0.3)),
   land: () => tone('sine', 120, 55, 0.14, 0.26),
   surprise: () => { tone('square', 300, 1200, 0.16, 0.12); tone('triangle', 1400, 900, 0.18, 0.18, 0.14); },
   bark: () => [0, 0.16].forEach(w => { tone('square', 480, 300, 0.09, 0.12, w); tone('triangle', 700, 380, 0.09, 0.2, w); }),
@@ -2376,6 +2648,8 @@ function hud(dt) {
   put('hot', me.hot, v => { $('heatBox').classList.toggle('hot', v); });
   put('gun', me.hot ? 'Cooling down' : gun().name + (gear.now === 'hose' ? '' : ' laser'), v => { $('heatT').textContent = v; });
   put('swap', gear.has.length > 1 ? gun().name : '', v => { $('bSwap').textContent = v === 'Fire hose' ? 'Hose' : v; $('bSwap').classList.toggle('ready', !!v); });
+  put('hush', !!level.hush, v => { $('noiseBox').hidden = !v; });
+  if (level.hush) put('noise', Math.round(clamp(me.loud / 9, 0, 1) * 20), v => { $('noise').style.transform = 'scaleX(' + v / 20 + ')'; $('noiseBox').classList.toggle('loud', v > 10); });
   put('mice', level.jobs ? gear.mice : 0, v => { $('miceTag').hidden = !v; $('miceTag').textContent = v + (v === 1 ? ' mouse' : ' mice'); $('bMouse').classList.toggle('ready', !!v); });
   if (level.jobs) { const j = jobNow(); put('left', j ? shortOf(j) : 'All done', v => { $('left').textContent = v; }); pointer(dt, j); }
   else put('left', bots.filter(b => b.mood !== 'asleep').length, v => { $('left').textContent = v + (v === 1 ? ' bot awake' : ' bots awake'); });
@@ -2413,6 +2687,9 @@ function playEvents() {
   for (const e of fx) {
     if (SOUND[e.kind]) SOUND[e.kind](e);
     if (e.kind === 'zap') { showPulse(e); if (e.hit) hitT = 0.14; }
+    if (e.kind === 'bounce') { showBounce(e); if (e.hit) hitT = 0.14; }
+    if (e.kind === 'turn' && e.shows) toast('There’s the lamp in the mirror! Zap it.');
+    if (e.kind === 'lit') { spark(e.q.x, LAMP_Y, e.q.z, 3, 0xffd98a); if (e.left) toast('Story lamp lit! ' + e.left + ' more to go.'); }
     if (e.kind === 'fizz') spark(e.x, e.y, e.z, 0.5, 0xb48cff);
     if (e.kind === 'sleep') { spark(e.b.x, 1.4, e.b.z, 1.4, 0x7dffe0); toast(e.button ? 'Power button! Lights out.' : 'Bot asleep'); }
     if (e.kind === 'ouch') { hurtT = 0.9; hurtFrom = [e.x, e.z]; try { if (navigator.vibrate && touchOn) navigator.vibrate(30); } catch (_) {} }
@@ -2429,7 +2706,7 @@ function playEvents() {
     if (e.kind === 'ready2') toast(level.words.ready);
     if (e.kind === 'locked') toast(e.why);
     if (e.kind === 'door') toast(e.letter === 'K' ? level.words.door : level.words.door2 || 'Alley door open');
-    if (e.kind === 'power') { toast(level.words.power); spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
+    if (e.kind === 'power') { toast(level.words.power); if (level.station) spark(level.station[0], 2.2, level.station[1], 3, 0x7dffe0); }
     if (e.kind === 'photo') { toast(level.words.acted); spark(level.plan[0], 1.4, level.plan[2], 1.6, 0xdfe8ff); }
     if (e.kind === 'bell') toast(jobs().some(j => j.id === 'quiet') ? 'The bell! Reach the red box ' + bellAt() + ' before it finishes.' : mission.bells === 1 ? 'A Lookout rang the bell! Turn it off at the red box ' + bellAt() + '.' : 'The bell is ringing!');
     if (e.kind === 'bellOff') toast(e.how === 'time' ? 'The bell stopped' : 'Bell off. Nice and quiet.');
@@ -2485,7 +2762,7 @@ function finishRound(won, why = '') {
   const p = perf.report(), asleep = bots.filter(b => b.mood === 'asleep').length, rows = [
     [won ? 'Time' : 'Lasted', secs(roundT) + (best && old ? ', new best' : '')],
     ['Best with ' + NAMES[how], bests[how] ? secs(bests[how]) : 'none yet'],
-    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
+    ...(level.jobs ? [['Target time', secs(diff().time) + (won && roundT <= diff().time ? ', beaten!' : '')], ['Bots put to sleep', asleep + ' of ' + bots.length], level.story ? ['Story lamps lit', lampsNow.filter(q => q.lit).length + ' of ' + lampsNow.length] : level.engine ? ['Fire pups awake', pups.filter(p => p.up).length + ' of ' + pups.length] : ['Times the bell rang', String(mission.bells)]] : []),
     ...(fun ? [['Fun mode', FUNS[fun].name + ' (times don’t count)']] : []), ...(opened.length ? [['Fun mode unlocked', opened.join(', ')]] : []),
     ['Pulses that hit', stats.pulses ? Math.round(stats.hits / stats.pulses * 100) + '%' : 'none fired'],
     ['Times you got zapped', String(stats.tagged)],
@@ -2504,7 +2781,7 @@ for (const id in DIFFS) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.diff = id; b.textContent = DIFFS[id].name; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => setDiff(id)); $('diffRow').append(b);
 }
-for (const id of ['toystore', 'icecream', 'bikeshop', 'firestation', 'training']) {
+for (const id of ['toystore', 'icecream', 'bikeshop', 'firestation', 'library', 'training']) {
   const b = document.createElement('button'); b.type = 'button'; b.dataset.level = id; b.textContent = LEVELS[id].short; b.setAttribute('role', 'radio');
   b.addEventListener('click', () => chooseLevel(id)); $('levelRow').append(b);
 }

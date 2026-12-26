@@ -6,7 +6,7 @@ from playwright.async_api import async_playwright
 from common import Checks, SITE, browser, device, mock_reset, moderator
 
 BOARD = "Nap Test Board 2026"
-ALLOWED = {"claim", "join", "realTime", "fasterTime", "atTheMinimum", "mission12", "joinBoard", "boardTime"}
+ALLOWED = {"claim", "join", "realTime", "fasterTime", "atTheMinimum", "mission12", "library", "joinBoard", "boardTime"}
 HACKS = r"""async BOARD => {
   const out = {}, fam = boardIdOf(BOARD), E = 'everyone', S = await signUpAnon(), T = await signUpAnon(), d = today();
   const go = async (s, w) => { try { await fsCommit(s, w); return 'ALLOWED'; } catch (e) { return 'denied ' + e.status; } };
@@ -21,6 +21,7 @@ HACKS = r"""async BOARD => {
   out.missingDate = await go(S, [wSet(P.time(E, K, pid), (() => { const x = time({ t: 40000 }); delete x.d; return x; })())]);
   out.overAnHour = await put(K2, { t: 3600001 }); out.decimal = await put(K2, { t: 60000.5 }); out.text = await put(K2, { t: '60000' }); out.badDate = await put(K2, { d: 'yesterday' }); out.textVersion = await put(K2, { v: 'v1' });
   out.atTheMinimum = await put(K2, { t: 15000 }); out.mission12 = await put('bn_m12_special_touch');
+  const L = 'bn_m5_special_keys'; out.libraryTooFast = await put(L, { t: 14999 }); out.library = await put(L); out.libraryOverwrittenByAnother = await go(T, [wSet(P.time(E, L, pid), time({ t: 30000 }))]); out.librarySlower = await go(S, [wSet(P.time(E, L, pid), time({ t: 70000 }))]); out.libraryLampsField = await go(S, [wSet(P.time(E, L, pid), time({ t: 40000, lamps: 5 }))]);
   for (const c of ['bn_m0_spy_keys', 'bn_m13_spy_keys', 'bn_m01_spy_keys', 'bn_m1_boss_keys', 'bn_m1_regular_keys', 'bn_m1_spy_mouse', 'BN_m1_spy_keys', 'bn_m1_spy_keys_x', 'xbn_m1_spy_keys', 'bn_toystore_spy_keys', 'm1_spy_keys', 'bn_']) out['list ' + c] = await put(c);
   out.botNapTimeInSky = await put('t_canyon_regular_keys', { t: 100000 }); out.botNapTimeInDustDevil = await put('dd_pine_regular_keys', { t: 100000 });
   out.skyShaped = await put('bn_m3_spy_keys', { pen: 0, pl: 'racer' }); out.dustDevilShaped = await put('bn_m3_spy_keys', { pl: 'bike' });
@@ -42,14 +43,14 @@ async def main():
             ck(("real player allowed: " if k in ALLOWED else "hacked client refused: ") + k, (v == "ALLOWED") == (k in ALLOWED), v)
         # a tampered save on this device
         for label, bad in (("script names", {"agents": {"<img src=x onerror=alert(1)>": {"best": {}}, "__proto__": {"best": {}}}, "cur": "<b>"}), ("wrong types", {"agents": [1, 2], "cur": 7, "level": "__proto__", "diff": {}, "best": "x"}),
-                           ("odd times", {"agents": {"Golden Falcon": {"best": {"toystore": {"keys": "<b>1</b>", "touch": -4, "mouse": 1e999}}}}, "cur": "constructor"}), ("empty", {"agents": {}})):
+                           ("odd times", {"agents": {"Golden Falcon": {"best": {"toystore": {"keys": "<b>1</b>", "touch": -4, "mouse": 1e999}}}}, "cur": "constructor"}), ("odd library times", {"agents": {"Golden Falcon": {"best": {"library": {"keys": "<b>1</b>", "special_keys": -9}, "library<img>": {"keys": 1}}}}, "level": "library"}), ("empty", {"agents": {}})):
             await A.evaluate("s => { localStorage.setItem('operationbotnap.v0', s); }", json.dumps(bad).replace("Infinity", "1e999"))
             c, P2, logs = ctx, A, []
             A.on("pageerror", lambda e: logs.append(str(e))); await A.reload(); await A.wait_for_timeout(900)
             r = await A.evaluate("() => { const b = save.best.toystore || {}; return [typeof save.cur, Object.keys(b).length, document.querySelectorAll('#card img, #online img').length, !!LEVELS[levelId], !!DIFFS[save.diff]]; }")
             ck("tampered save handled: " + label, r == ["string", 0, 0, True, True] and not logs, (r, logs))
         # odd addresses
-        for h in ("#admin%3Cscript%3E", "#ch=AAAA~x", "?map=__proto__", "?map=%3Cimg%20src%3Dx%3E", "#" + "A" * 5000):
+        for h in ("#admin%3Cscript%3E", "#ch=AAAA~x", "?map=__proto__", "?map=library%22%3E%3Cimg%20src%3Dx%3E", "?map=%3Cimg%20src%3Dx%3E", "#" + "A" * 5000):
             c, q, logs = await device(br, url=SITE + h, wait=900)
             r = await q.evaluate("() => [document.scripts.length, !!LEVELS[levelId], document.querySelectorAll('img').length]")
             ck("odd address handled: " + h[:30], r == [3, True, 0] and not [x for x in logs if "PAGEERROR" in x], (r, logs[:2])); await c.close()

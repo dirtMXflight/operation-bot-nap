@@ -12,6 +12,7 @@
      Q  bike on a stand, always two letters side by side (low)
      J  stack of tires (tall)    Y  hay bale (low)
      M  bunk bed, always two letters side by side (tall)
+     L  rug: quiet to walk on     Z  creaky boards: loud, even sneaking   E  a mirror on a stand
      R  the fire engine (tall)   U  fire hydrant (low)     V  low wall around a roof
      P  the agent's starting spot                         .  floor
    ====================================================================== */
@@ -430,6 +431,97 @@ const LEVELS = {
       { at: [2, 2, 5, 6], keys: 'Walk to the pole to slide down.', touch: 'Walk to the pole to slide down.' },
       { at: [11, 13, 20, 17], keys: 'The pups can be woken in any order.', touch: 'The pups can be woken in any order.' }
     ]
+  },
+
+  /* The library plays by ear. Its Hushers have no eyes, only huge ears, so what matters is how loud you are: rugs are
+     quiet, bare boards aren't, and creaky boards squeak even when you sneak. The goal is light: laser pulses bounce off
+     `story.mirrors`, and each story lamp sits around a corner that only a turned mirror can reach. */
+  library: {
+    name: 'Save the Library', short: 'Library', number: 5, face: RIGHT, view: [9, 22.6, UP], hush: true, mice: 4,
+    map: [
+      '################################',
+      '##LLLLLLE#############ELLLLLLLE#',
+      '########V#############V#######L#',
+      '###...ZZL.............L..CC.B#L#',
+      '###...ZZL.............L......#L#',
+      '###SSSSSL.............L.SSSS.#L#',
+      '###.....L.............L.....B#L#',
+      '###.....LLLLLLLLLLLLLLL......#L#',
+      '###SSSSS..LZ........EL..SSSSS###',
+      '###.......LZ########.L.......###',
+      '###......SLZ#LLLLLL#.L.......###',
+      '###SSSSS.SL.#LLDDLL#.L.SSSS..###',
+      '#L#......SL.#LLLLLL#ZL.......###',
+      '#L#......SL.#LLLLLL#ZL....ZZZVE#',
+      '#L#SSSSS..L.#LLLLLL#ZL.......#L#',
+      '#L#.......L.###XX###.L..SSSSS#L#',
+      '#L#.......LE.........L.......#L#',
+      '#L#.......LLLLLLLLLLLL..SSS..#L#',
+      '#EVZZZ..L.....ZZZZ.........CC#L#',
+      '###.....L.....ZZZZ....SSS....#L#',
+      '###.....LL.WW................###',
+      '###WWW..LL........WW.......C.###',
+      '###.....LL.WW.........SSS..C.###',
+      '###.....LL...................###',
+      '########..####..###..........###',
+      '#.....C.....C.....##V###########',
+      '#.P...............##ELLLLLLLL###',
+      '################################'
+    ],
+    bots: [
+      { type: 'husher', loop: [[10.5, 7.5], [21.5, 7.5], [21.5, 17.5], [10.5, 17.5]] },
+      { type: 'husher', loop: [[4.5, 7.5], [4.5, 12.5], [8.5, 14.5], [8.5, 9.5]] },
+      { type: 'husher', loop: [[24.5, 9.8], [27.5, 9.8], [27.5, 16.5], [23.5, 16.5]] },
+      { type: 'sweeper', loop: [[26.5, 20.2], [17.5, 20.2], [17.5, 23.4], [26.5, 23.4]] },
+      { type: 'sweeper', loop: [[12.5, 4.5], [19.5, 4.5]] },
+      { type: 'husher', loop: [[6.5, 19.7], [6.5, 23.2], [14.5, 23.2], [14.5, 20.5]], from: 1 },
+      { type: 'husher', loop: [[23.5, 4.2], [27.5, 7.3]], from: 1 },
+      { type: 'lookout', loop: [[16.5, 5.5]], face: DOWN, from: 2 }
+    ],
+    lamps: [[4, 25.6], [11, 26], [16.4, 25.6], [4.6, 3.7], [9.4, 5.6], [4.6, 9.8], [5.6, 12.8], [5, 16.4], [6.8, 20], [9, 22.2], [15.8, 18.4], [15.8, 21.6], [15.6, 5], [12, 7.4], [19.8, 8.6], [21, 11], [21.4, 16.8], [10.6, 12.4],
+      [24.4, 4.2], [26.4, 7], [25.2, 9.6], [27.6, 13], [25, 14], [27.4, 16.4], [22.8, 20.7], [27, 23.4], [21, 23.6], [16, 12.6]],
+    zones: [
+      { name: 'front hall', at: [0, 24.5, 18.5, 28], colors: [0xc9b79c, 0xbfac90, 0x3f2f4c, 0x6b4a6e, 0xffd27a, 0xe3d2c4] },
+      { name: 'story room', at: [12, 9, 20, 15.95], colors: [0x7a5aa8, 0x7a5aa8, 0x3a2a5c, 0x5a4aa0, 0xffd45e, 0xb8a4e4] },
+      { name: 'stacks', at: [0, 0, 9.5, 19], colors: [0xb58a62, 0xaa8059, 0x3b2f4a, 0x3f7f78, 0xffd27a, 0xb4d0c0] },
+      { name: 'picture books', at: [22, 0, 32, 12.5], colors: [0xc99a6c, 0xbf9062, 0x4b3f7c, 0xd9774f, 0xfff0c4, 0xd9b48e] },
+      { name: 'reading room', at: [0, 0, 32, 28], colors: [0xb98f68, 0xae855f, 0x33305a, 0x4a5fa8, 0xffd27a, 0xb6c2e6] }
+    ],
+    windows: [[4, 26.98, 2], [9, 26.98, 2], [15, 26.98, 2], [1.02, 25.9, 1]],
+    signs: [
+      { t: 'Shhh! Quiet please', x: 11.6, y: 2.6, z: 25.03, face: DOWN, w: 2.8, col: '#ffd45e' },
+      { t: 'Story Room', x: 16, y: 2.72, z: 16.03, face: DOWN, w: 2.6, col: '#ffd45e' },
+      { t: 'Stacks', x: 5, y: 2.6, z: 3.03, face: DOWN, w: 1.6, col: '#9af0d0' },
+      { t: 'Picture books', x: 26, y: 2.6, z: 3.03, face: DOWN, w: 2.2, col: '#ffb38a' },
+      { t: 'Library', x: 15.5, y: 2.72, z: 3.03, face: DOWN, w: 3, col: '#b9c8ff' }
+    ],
+    /* mirrors: a is which way the glass faces, in eighths of a turn. fixed ones can't be turned.
+       lamps: where each one hides, and stand, the spot to turn its mirror and zap from */
+    story: {
+      desk: [16, 11.5],
+      mirrors: [{ at: [8.5, 1.5], a: 1, lamp: 0 }, { at: [1.5, 18.5], a: 2, lamp: 1 }, { at: [30.5, 13.5], a: 1, lamp: 2 }, { at: [22.5, 1.5], a: 3, lamp: 3 }, { at: [30.5, 1.5], a: 3, fixed: true }, { at: [20.5, 26.5], a: 2, lamp: 4 },
+        { at: [11.5, 16.5], a: 1 }, { at: [20.5, 8.5], a: 3 }],
+      lamps: [{ at: [2.5, 1.5], stand: [8.5, 3.6] }, { at: [1.5, 12.5], stand: [3.6, 18.5] }, { at: [30.5, 19.5], stand: [28.4, 13.5] }, { at: [30.5, 7.5], stand: [22.5, 3.6] }, { at: [28.5, 26.5], stand: [20.5, 24.4], from: 2 }]
+    },
+    jobs: [
+      { id: 'lamps', text: 'Light every story lamp by bouncing your laser off the mirrors', short: 'Light the lamps', spot: [8.5, 3.6] },
+      { id: 'photo', from: 1, text: 'Rescue the very first storybook', short: 'Rescue the storybook', spot: [27.4, 4.5] },
+      { id: 'story', text: 'Start the bedtime story in the Story Room', short: 'Start the story', spot: [16, 13] }
+    ],
+    brief: 'Madame Wideawake switched off the story lamps, so nobody gets a bedtime story. Her Hushers can’t see a thing, but they hear everything. Stay on the rugs or sneak. Turn the mirrors, bounce your laser around the corners and light the lamps. Then one good story will put every bot to sleep.',
+    vest: [6.5, 1.0, 6.6], plan: [26.5, 1.12, 3.5], book: true, outro: 3200,
+    gear: [{ laser: 'stargazer', at: [5.6, 1.0, 23.2] }, { laser: 'popcorn', at: [25.4, 1.0, 12.5] }],
+    // opening the Story Room wakes the night shift
+    wave: [{ type: 'husher', loop: [[13.5, 17.6], [18.5, 17.6]], face: UP, from: 1 }, { type: 'sweeper', loop: [[12.5, 21.5], [20.5, 20]], face: UP, from: 2 }],
+    words: {
+      saved: 'The Library is saved!', savedLead: 'Once upon a time... and every last bot nodded off. They will shelve books in the morning.',
+      act: 'Take the storybook', acted: 'Got the very first storybook!', use: 'Start the story', power: 'All lamps lit! The Story Room is open.', locked2: 'The Story Room opens when every story lamp is lit.'
+    },
+    hints: [
+      { at: [1, 25, 6, 27], keys: 'Hushers can’t see you, but they hear you. C sneaks.', touch: 'Hushers can’t see you, but they hear you. Tap Sneak.' },
+      { at: [8, 18, 10, 24], keys: 'Red rugs are quiet. Creaky boards are not!', touch: 'Red rugs are quiet. Creaky boards are not!' },
+      { at: [10, 20, 22, 24], keys: 'A wind-up mouse (G) fools big ears every time.', touch: 'A wind-up mouse fools big ears every time.' }
+    ]
   }
 };
 
@@ -441,9 +533,9 @@ const cellAt = (cx, cz) => { if (cz < 0 || cz >= MAP_H || cx < 0 || cx >= MAP_W)
 // poles and ladders: step on one end and you come out at the other. Bots stay on their own floor and walk around them.
 const linkAt = (cx, cz) => (level.links || []).find(l => Math.floor(l.from[0]) === cx && Math.floor(l.from[1]) === cz);
 const floorOf = z => (level.floors || []).filter(f => z > f).length;
-const solidAt = (cx, cz) => cellAt(cx, cz) in TALL || !!(level.links && linkAt(cx, cz));
+const solidAt = (cx, cz) => { const c = cellAt(cx, cz); return c in TALL || c === 'E' || !!(level.links && linkAt(cx, cz)); };   // a mirror is solid to walk into, but lines of sight and lasers treat it as glass
 // what blocks the agent: like the bots, except that the agent fits in a tunnel
-const blocksAgent = (cx, cz) => { const c = cellAt(cx, cz); return c !== 'T' && c in TALL; };
+const blocksAgent = (cx, cz) => { const c = cellAt(cx, cz); return c !== 'T' && (c in TALL || c === 'E'); };
 const inTunnel = (x, z, r) => { for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) if (cellAt(cx, cz) === 'T') return true; return false; };
 const zoneAt = (x, z) => level.zones.find(q => x >= q.at[0] && z >= q.at[1] && x < q.at[2] && z < q.at[3]) || null;
 
@@ -509,4 +601,4 @@ function findPath(ax, az, bx, bz, solid = solidAt) {
   return out.reverse();
 }
 // the agent's own way through: locked doors count as open, because the pointer leads up to them
-const guideSolid = (cx, cz) => { const c = cellAt(cx, cz); return c in TALL && c !== 'K' && c !== 'X'; };
+const guideSolid = (cx, cz) => { const c = cellAt(cx, cz); return (c in TALL || c === 'E') && c !== 'K' && c !== 'X'; };

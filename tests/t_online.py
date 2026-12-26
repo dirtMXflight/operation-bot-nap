@@ -52,6 +52,7 @@ async def main():
         await win(A, "icecream", "special", 95); ck("mission 2 on Special Forces has its own list", await rows(A, "bn_m2_special_keys") == ["Golden Falcon|95000"])
         await win(A, "bikeshop", "spy", 61); ck("mission 3 has its own list", await rows(A, "bn_m3_spy_keys") == ["Golden Falcon|61000"])
         await win(A, "firestation", "spy", 62); ck("mission 4 has its own list", await rows(A, "bn_m4_spy_keys") == ["Golden Falcon|62000"])
+        await win(A, "library", "spy", 63); ck("mission 5 has its own list", await rows(A, "bn_m5_spy_keys") == ["Golden Falcon|63000"])
         await win(A, secs=9); ck("an impossible time isn't sent", "too fast" in await A.inner_text("#rOnline") and await A.evaluate("() => ol.queue.length") == 0)
         await win(A, "training", "spy", 40); ck("the training room has no leaderboard", not await A.is_visible("#rOnline") and not await A.is_visible("#lbWon") and not [k for k in mock_dump() if "undefined" in k])
 
@@ -59,7 +60,7 @@ async def main():
         await win(A, "icecream", "special", 99); await A.click("#lbWon"); await A.wait_for_timeout(700)
         t = await A.evaluate("() => [lb.map, lb.sp, lb.ctl, $('lbBody').textContent, [...$('lbMap').options].map(o => o.textContent).join(), [...$('lbSp').options].map(o => o.textContent).join()]")
         ck("See the leaderboard opens the mission just played", t[:3] == ["icecream", "special", "keys"] and "Golden Falcon" in t[3] and "1:35.0" in t[3], t)
-        ck("missions and difficulties are listed", t[4:] == ["Toy Store,Ice Cream Shop,Bike Shop,Fire Station", "Spy,Soldier,Special Forces"], t[4:])
+        ck("missions and difficulties are listed", t[4:] == ["Toy Store,Ice Cream Shop,Bike Shop,Fire Station,Library", "Spy,Soldier,Special Forces"], t[4:])
         await A.keyboard.press("Escape"); ck("Escape closes the leaderboard and stays on the results", await A.evaluate("() => $('board').hidden && cardKind === 'won'"))
 
         # offline queue
